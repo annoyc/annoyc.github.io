@@ -1,5 +1,16 @@
 [
   {
+    "title": "让 Agent 查文档别再一页页硬爬：/.well-known/search 与 HTTP QUERY",
+    "date": "2026-11-28",
+    "url": "/2026/11/28/well-known-search-and-http-query/",
+    "tags": [
+      "Agent",
+      "Web 协议",
+      "HTTP QUERY"
+    ],
+    "file": "2026-11-28-well-known-search-and-http-query.md"
+  },
+  {
     "title": "MCP 接了多个 Server，为什么不能把工具名当成身份凭证",
     "date": "2026-11-26",
     "url": "/2026/11/26/mcp-tool-names-are-not-identities/",
