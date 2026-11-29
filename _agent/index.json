@@ -1,5 +1,16 @@
 [
   {
+    "title": "Coding Agent 审批 Shell 命令，别检查完再原样丢给 bash -c",
+    "date": "2026-11-29",
+    "url": "/2026/11/29/shell-gate-parsegap-direct-exec/",
+    "tags": [
+      "Agent",
+      "Coding Agent",
+      "工具执行"
+    ],
+    "file": "2026-11-29-shell-gate-parsegap-direct-exec.md"
+  },
+  {
     "title": "让 Agent 查文档别再一页页硬爬：/.well-known/search 与 HTTP QUERY",
     "date": "2026-11-28",
     "url": "/2026/11/28/well-known-search-and-http-query/",

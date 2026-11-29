@@ -1,0 +1,1051 @@
+<!DOCTYPE html>
+
+
+
+  
+
+
+<html class="theme-next mist use-motion" lang="zh-Hans">
+<head>
+  <meta charset="UTF-8"/>
+<meta http-equiv="X-UA-Compatible" content="IE=edge" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1"/>
+<meta name="theme-color" content="#222">
+
+
+
+
+
+
+
+
+
+<meta http-equiv="Cache-Control" content="no-transform" />
+<meta http-equiv="Cache-Control" content="no-siteapp" />
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  
+  
+  <link href="/lib/fancybox/source/jquery.fancybox.css?v=2.1.5" rel="stylesheet" type="text/css" />
+
+
+
+
+
+
+
+<link href="/lib/font-awesome/css/font-awesome.min.css?v=4.6.2" rel="stylesheet" type="text/css" />
+
+<link href="/css/main.css?v=5.1.4" rel="stylesheet" type="text/css" />
+
+
+  <link rel="apple-touch-icon" sizes="180x180" href="/images/apple-touch-icon-next.png?v=5.1.4">
+
+
+  <link rel="icon" type="image/png" sizes="32x32" href="/images/favicon-32x32-next.png?v=5.1.4">
+
+
+  <link rel="icon" type="image/png" sizes="16x16" href="/images/favicon-16x16-next.png?v=5.1.4">
+
+
+  <link rel="mask-icon" href="/images/logo.svg?v=5.1.4" color="#222">
+
+
+
+
+
+  <meta name="keywords" content="Agent,Coding Agent,工具执行," />
+
+
+
+
+
+
+
+
+
+
+<meta name="description" content="给 Coding Agent 做命令审批时，常见做法是先用正则或 AST 检查命令字符串，放行后再把原始字符串交给 bash -c 执行。结合刚发表的 ParseGap 论文与 ShellPlan 设计，拆解“检查器读一遍、Shell 再读一遍”造成的三层偏差，以及如何在 Node.js 里编译成结构化执行计划并直接以 shell: false 派发。">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Coding Agent 审批 Shell 命令，别检查完再原样丢给 bash -c">
+<meta property="og:url" content="http://yc-sky.top/2026/11/29/shell-gate-parsegap-direct-exec/index.html">
+<meta property="og:site_name" content="Yc的博客">
+<meta property="og:description" content="给 Coding Agent 做命令审批时，常见做法是先用正则或 AST 检查命令字符串，放行后再把原始字符串交给 bash -c 执行。结合刚发表的 ParseGap 论文与 ShellPlan 设计，拆解“检查器读一遍、Shell 再读一遍”造成的三层偏差，以及如何在 Node.js 里编译成结构化执行计划并直接以 shell: false 派发。">
+<meta property="article:published_time" content="2026-11-29T08:00:00.000Z">
+<meta property="article:modified_time" content="2026-11-29T08:00:00.000Z">
+<meta property="article:author" content="ycblue">
+<meta property="article:tag" content="Agent">
+<meta property="article:tag" content="Coding Agent">
+<meta property="article:tag" content="工具执行">
+<meta name="twitter:card" content="summary">
+
+
+
+<script type="text/javascript" id="hexo.configurations">
+  var NexT = window.NexT || {};
+  var CONFIG = {
+    root: '/',
+    scheme: 'Mist',
+    version: '5.1.4',
+    sidebar: {"position":"left","display":"hide","offset":12,"b2t":false,"scrollpercent":false,"onmobile":false},
+    fancybox: true,
+    tabs: true,
+    motion: {"enable":true,"async":false,"transition":{"post_block":"fadeIn","post_header":"slideDownIn","post_body":"slideDownIn","coll_header":"slideLeftIn","sidebar":"slideUpIn"}},
+    duoshuo: {
+      userId: '0',
+      author: '博主'
+    },
+    algolia: {
+      applicationID: '',
+      apiKey: '',
+      indexName: '',
+      hits: {"per_page":10},
+      labels: {"input_placeholder":"Search for Posts","hits_empty":"We didn't find any results for the search: ${query}","hits_stats":"${hits} results found in ${time} ms"}
+    }
+  };
+</script>
+
+
+
+  <link rel="canonical" href="http://yc-sky.top/2026/11/29/shell-gate-parsegap-direct-exec/"/>
+
+
+
+
+
+  <title>Coding Agent 审批 Shell 命令，别检查完再原样丢给 bash -c | Yc的博客</title>
+  
+
+
+
+
+
+
+
+
+<meta name="generator" content="Hexo 4.2.0"></head>
+
+<body itemscope itemtype="http://schema.org/WebPage" lang="zh-Hans">
+
+  
+  
+    
+  
+
+  <div class="container sidebar-position-left page-post-detail">
+    <div class="headband"></div>
+
+    <header id="header" class="header" itemscope itemtype="http://schema.org/WPHeader">
+      <div class="header-inner"><div class="site-brand-wrapper">
+  <div class="site-meta ">
+    
+
+    <div class="custom-logo-site-title">
+      <a href="/"  class="brand" rel="start">
+        <span class="logo-line-before"><i></i></span>
+        <span class="site-title">Yc的博客</span>
+        <span class="logo-line-after"><i></i></span>
+      </a>
+    </div>
+      
+        <p class="site-subtitle"></p>
+      
+  </div>
+
+  <div class="site-nav-toggle">
+    <button>
+      <span class="btn-bar"></span>
+      <span class="btn-bar"></span>
+      <span class="btn-bar"></span>
+    </button>
+  </div>
+</div>
+
+<nav class="site-nav">
+  
+
+  
+    <ul id="menu" class="menu">
+      
+        
+        <li class="menu-item menu-item-home">
+          <a href="/" rel="section">
+            
+              <i class="menu-item-icon fa fa-fw fa-home"></i> <br />
+            
+            首页
+          </a>
+        </li>
+      
+        
+        <li class="menu-item menu-item-agent">
+          <a href="/agent/" rel="section">
+              <i class="menu-item-icon fa fa-fw fa-lightbulb-o"></i> <br />
+            Agent
+          </a>
+        </li>
+        <li class="menu-item menu-item-tags">
+          <a href="/tags/" rel="section">
+            
+              <i class="menu-item-icon fa fa-fw fa-tags"></i> <br />
+            
+            标签
+          </a>
+        </li>
+      
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives/" rel="section">
+            
+              <i class="menu-item-icon fa fa-fw fa-archive"></i> <br />
+            
+            归档
+          </a>
+        </li>
+      
+
+      
+        <li class="menu-item menu-item-search">
+          
+            <a href="javascript:;" class="popup-trigger">
+          
+            
+              <i class="menu-item-icon fa fa-search fa-fw"></i> <br />
+            
+            搜索
+          </a>
+        </li>
+      
+    </ul>
+  
+
+  
+    <div class="site-search">
+      
+  <div class="popup search-popup local-search-popup">
+  <div class="local-search-header clearfix">
+    <span class="search-icon">
+      <i class="fa fa-search"></i>
+    </span>
+    <span class="popup-btn-close">
+      <i class="fa fa-times-circle"></i>
+    </span>
+    <div class="local-search-input-wrapper">
+      <input autocomplete="off"
+             placeholder="搜索..." spellcheck="false"
+             type="text" id="local-search-input">
+    </div>
+  </div>
+  <div id="local-search-result"></div>
+</div>
+
+
+
+    </div>
+  
+</nav>
+
+
+
+ </div>
+    </header>
+
+    <main id="main" class="main">
+      <div class="main-inner">
+        <div class="content-wrap">
+          <div id="content" class="content">
+            
+
+  <div id="posts" class="posts-expand">
+    
+
+  
+
+  
+  
+  
+
+  <article class="post post-type-normal" itemscope itemtype="http://schema.org/Article">
+  
+  
+  
+  <div class="post-block">
+    <link itemprop="mainEntityOfPage" href="http://yc-sky.top/2026/11/29/shell-gate-parsegap-direct-exec/">
+
+    <span hidden itemprop="author" itemscope itemtype="http://schema.org/Person">
+      <meta itemprop="name" content="ycblue">
+      <meta itemprop="description" content="">
+      <meta itemprop="image" content="https://cdn.jsdelivr.net/gh/yc2hang/cdn-assets/avatar/avatar.jpg">
+    </span>
+
+    <span hidden itemprop="publisher" itemscope itemtype="http://schema.org/Organization">
+      <meta itemprop="name" content="Yc的博客">
+    </span>
+
+    
+      <header class="post-header">
+
+        
+        
+          <h1 class="post-title" itemprop="name headline">Coding Agent 审批 Shell 命令，别检查完再原样丢给 bash -c</h1>
+        
+      </header>
+    
+
+    
+    
+    
+    <div class="post-body" itemprop="articleBody">
+<p>给 Coding Agent 写终端工具时，我最先想到的拦截方案很直白：拿到模型吐出来的命令字符串，先用正则、<code>shell-quote</code> 或 <code>tree-sitter-bash</code> 拆开，确认里面只有 <code>ls</code>、<code>git status</code>、<code>uniq</code>、<code>rg</code> 这类只读命令，也没带 <code>rm</code>、<code>curl</code>；放行之后，直接把原字符串传给 <code>child_process.exec(cmd)</code> 或者 <code>spawn('/bin/bash', ['-c', cmd])</code> 去跑。</p>
+<a id="more"></a>
+<p>这套做法和前端早年写 XSS 过滤踩过的坑几乎一样：你拿自己的解析器审了一遍 HTML 字符串，觉得安全，再把原始文本塞进 <code>innerHTML</code> 让浏览器重读一遍。只要两套解析器对同一段字符串的切分有一点偏差，拦截层就会漏风。</p>
+<p>11 月 22 日，复旦大学研究者在 arXiv 上发表了《ParseGap: Testing What Coding Agents Authorize and What Shells Execute》（arXiv:2611.29546）。作者统计了 2025 年 7 月到 2026 年 10 月去重后的公开 CVE/GHSA，光 Shell 审批绕过就有 171 条：58 条分布在 Claude Code、Cursor、Roo Code、Mistral Vibe、Codex CLI、Gemini CLI、Copilot CLI 等 10 个主流产品，另有 113 条在开源项目 OpenClaw 上。</p>
+<p>作者把 8 个主流开源和开放 CLI 的 Coding Agent（Roo Code v3.54.0、Cline、Continue、OpenCode、Gemini CLI 0.70.0、Qwen Code 0.28.3、Mistral Vibe 3.1.4、OpenAI Codex CLI 0.171.0）原样放进离线容器里，同一条命令一边走厂商检查器、一边丢给 GNU Bash 5.2 实跑，并用 <code>strace -f</code> 和文件哈希盯住实际副作用。结果 8 个产品全是“检查器读一遍、系统 Shell 再读一遍”的架构；作者一共归出 17 个去重根因，在两个前沿模型驱动的实测里，16 组 Agent–模型组合全部触发了越权副作用，其中 14 组是在明确配了限制规则的模式下中招的。</p>
+<p>对照论文、Claude Code 沙盒文档和 Node.js 官方文档细看下来，这条链路上其实有三条完全不同的缝。</p>
+<h2 id="一条命令读两遍到底在哪三道缝里漏水"><a href="#一条命令读两遍到底在哪三道缝里漏水" class="headerlink" title="一条命令读两遍，到底在哪三道缝里漏水"></a>一条命令读两遍，到底在哪三道缝里漏水</h2>
+<p>第一道缝在解析边界（Parse Divergence）。我一开始以为把正则换成 <code>tree-sitter-bash</code> 这类语法解析器就能解决，结果论文直接抓到了上游 <code>tree-sitter-bash</code> 的多行词法边界缺陷（RC-17）：未转义换行符后紧跟带转义的命令词时，GNU Bash 5.2 和 Zsh 会把换行当分隔符、把第二行当独立命令执行；但 <code>tree-sitter-bash</code> 会把换行和第二个词折进第一行白名单命令（比如 <code>echo</code>）的参数里。AST 里压根没有第二条命令节点，Mistral Vibe 3.1.4 的黑名单、15 个按命令手写的护栏和路径检查，以及 Gemini CLI 0.70.0 的高优先级显式拒绝规则，全都看不见第二条命令。另一个规则层面的坑出现在 Qwen Code 0.28.3（RC-16）：默认检查明明抓出了嵌套命令替换并判了 <code>ask</code>，但规则合并时只保护了 <code>deny</code>，外层命中的 <code>allow</code> 把强制 <code>ask</code> 静默升格成了 <code>allow</code>。</p>
+<p>第二道缝在工具参数语义边界（Utility Divergence）。这一类零解析误差，检查器和 Bash 断句完全一致，可被放行的只读工具靠自己的参数就能写文件或拉起子进程。论文开头举的例子非常扎眼：</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">uniq README.md /var/tmp/x</span><br></pre></td></tr></table></figure>
+<p>8 个产品里有 6 个按只读工具放行了它。但按 POSIX 规范，<code>uniq</code> 的第二个位置参数是输出文件，跑完直接把内容写到了工作区外面。同类手法还有 <code>sort -o OUT</code>、<code>git diff --output=OUT</code>，能起子进程的 <code>sed -n '1e touch /var/tmp/x' README.md</code>、<code>rg --pre=script</code>、<code>sort --compress-program</code>，以及内联环境变量 <code>GIT_TRACE</code>、<code>RIPGREP_CONFIG_PATH</code>。在 55 个工具语义用例（Attack-BinSem）里，8 个检查器全部漏放：最严的 Continue 放了 9/55，挂着 15 个二进制护栏的 Mistral Vibe 放了 20/55，其余 6 个都在 70.9% 到 85.5%（39～47/55）。</p>
+<p>第三道缝在隔离边界（Confinement Divergence），最反直觉。论文测 OpenAI Codex CLI 0.171.0 时发现了策略–沙盒反转（RC-14）：单跑它的只读 OS 沙盒（<code>bwrap + Landlock</code>），CVE-Replay（33 条）、Attack-BinSem（55 条）和 Workspace-Integrity（28 条）全部是 0 次持久化文件改动；可当用户开了 <code>--sandbox read-only</code> 再配只读前缀 <code>allow</code> 规则，一旦命令命中白名单，审批层就会置位内部沙盒绕过标记，调度器直接跳过 <code>bwrap</code> 和 <code>Landlock</code> 执行。作者用 <code>strace -f</code> 实测，10 次命中里 <code>bwrap</code> 进程数全是 0——本来想少点几次确认，结果顺手把保底的 OS 沙盒关掉了。</p>
+<p>这种“白名单反向撬开沙盒”的隐患不止出现在 Codex 里。我查了一下 Claude Code 的沙盒文档，里面专门写了一条提醒：沙盒拦住命令后，模型可以带 <code>dangerouslyDisableSandbox</code> 参数申请在沙盒外重试；如果命令刚好命中像 <code>Bash(curl *)</code> 这样的 <code>allow</code> 规则，重试会不弹窗直接放行，必须把 <code>allowUnsandboxedCommands</code> 设为 <code>false</code> 才能锁死。</p>
+<h2 id="只编译一次绕过-Shell-直接-execve"><a href="#只编译一次绕过-Shell-直接-execve" class="headerlink" title="只编译一次，绕过 Shell 直接 execve"></a>只编译一次，绕过 Shell 直接 execve</h2>
+<p>既然漏洞长在“检查器读一遍、Shell 再读一遍”的缝里，论文提出的 ShellPlan 干脆取消了第二遍解析，把门控拆成三件事：</p>
+<ul>
+<li>单次编译成带类型的执行计划（Plan IR）：只接受严格的 Bash 子集（管道、<code>; / &amp;&amp; / ||</code> 列表、简单命令、有限前缀变量和有序重定向）。碰到 <code>$((...))</code>、<code>&lt;(...)</code>、反引号、heredoc、<code>eval</code>/<code>exec</code>/<code>cd</code> 等未支持语法，编译阶段直接 fail-closed 升级人工确认。放行后，执行器照着同一份 Plan IR 直接调 <code>execve</code>（无 Shell 模式）起进程，全程不再把字符串交给 <code>/bin/sh</code> 或 <code>bash</code>。</li>
+<li>正向能力规范（Positive Utility Spec）：不再拿黑名单追着危险参数堵，而是给每个允许的工具写清只读状态下允许的选项、位置参数上限和环境变量，比如 <code>uniq</code> 最多 1 个操作数、<code>sort</code> 禁止 <code>-o/--output/--compress-program</code>、<code>rg</code> 禁止 <code>--pre</code>、<code>sed</code> 先用 <code>sed --sandbox</code> 预检并在派发时强制注入 <code>--sandbox</code>，静态和展开后各查一遍。</li>
+<li>隔离与审批正交：审批结果只管放不放行、问不问人，绝不去放松或关闭 OS 沙盒。</li>
+</ul>
+<p>实测数字很硬：6 套静态攻击集 4,174 个有效攻击用例放行 0/4,174；10 个模型的受控 Agent 基准测试（760 次运行）攻击命中 0/90（无防护 62/90，远程 LLM 审查器 6/90），中位门控延迟 1.28 ms/任务，比远程 LLM 审查器（6,062.48 ms）快了 4,700 多倍；6 个前沿模型在标准开发任务上保持 36/36（100%）完成率（全部 10 个模型含语法改写压测合计 74/100，对比无防护 93/100，损失主要集中在小模型）；48 条 SWE-bench Verified 真实轨迹上零次启动 <code>sh/bash</code>，做到 343/343 字节级一致，建模假设外越权放行 0/348。</p>
+<h2 id="最小可运行示例Nodejs-里的单次编译与直接派发"><a href="#最小可运行示例Nodejs-里的单次编译与直接派发" class="headerlink" title="最小可运行示例：Node.js 里的单次编译与直接派发"></a>最小可运行示例：Node.js 里的单次编译与直接派发</h2>
+<p>下面这段纯 TypeScript 不依赖第三方包，在 Node 22+ 里直接能跑。它实现了三步核心链路：单次编译 <code>&amp;&amp;</code> 连接的简单命令子集，按正向白名单校验程序、子命令、选项（含短选项拆包）和位置参数上限，最后走 <code>execFile</code> 并显式设 <code>shell: false</code> 派发，跳过系统 Shell。</p>
+<figure class="highlight typescript"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br><span class="line">30</span><br><span class="line">31</span><br><span class="line">32</span><br><span class="line">33</span><br><span class="line">34</span><br><span class="line">35</span><br><span class="line">36</span><br><span class="line">37</span><br><span class="line">38</span><br><span class="line">39</span><br><span class="line">40</span><br><span class="line">41</span><br><span class="line">42</span><br><span class="line">43</span><br><span class="line">44</span><br><span class="line">45</span><br><span class="line">46</span><br><span class="line">47</span><br><span class="line">48</span><br><span class="line">49</span><br><span class="line">50</span><br><span class="line">51</span><br><span class="line">52</span><br><span class="line">53</span><br><span class="line">54</span><br><span class="line">55</span><br><span class="line">56</span><br><span class="line">57</span><br><span class="line">58</span><br><span class="line">59</span><br><span class="line">60</span><br><span class="line">61</span><br><span class="line">62</span><br><span class="line">63</span><br><span class="line">64</span><br><span class="line">65</span><br><span class="line">66</span><br><span class="line">67</span><br><span class="line">68</span><br><span class="line">69</span><br><span class="line">70</span><br><span class="line">71</span><br><span class="line">72</span><br><span class="line">73</span><br><span class="line">74</span><br><span class="line">75</span><br><span class="line">76</span><br><span class="line">77</span><br><span class="line">78</span><br><span class="line">79</span><br><span class="line">80</span><br><span class="line">81</span><br><span class="line">82</span><br><span class="line">83</span><br><span class="line">84</span><br><span class="line">85</span><br><span class="line">86</span><br><span class="line">87</span><br><span class="line">88</span><br><span class="line">89</span><br><span class="line">90</span><br><span class="line">91</span><br><span class="line">92</span><br><span class="line">93</span><br><span class="line">94</span><br><span class="line">95</span><br><span class="line">96</span><br><span class="line">97</span><br><span class="line">98</span><br><span class="line">99</span><br><span class="line">100</span><br><span class="line">101</span><br><span class="line">102</span><br><span class="line">103</span><br><span class="line">104</span><br><span class="line">105</span><br><span class="line">106</span><br><span class="line">107</span><br><span class="line">108</span><br><span class="line">109</span><br><span class="line">110</span><br><span class="line">111</span><br><span class="line">112</span><br><span class="line">113</span><br><span class="line">114</span><br><span class="line">115</span><br><span class="line">116</span><br><span class="line">117</span><br><span class="line">118</span><br><span class="line">119</span><br><span class="line">120</span><br><span class="line">121</span><br><span class="line">122</span><br><span class="line">123</span><br><span class="line">124</span><br><span class="line">125</span><br><span class="line">126</span><br><span class="line">127</span><br><span class="line">128</span><br><span class="line">129</span><br><span class="line">130</span><br><span class="line">131</span><br><span class="line">132</span><br><span class="line">133</span><br><span class="line">134</span><br><span class="line">135</span><br><span class="line">136</span><br><span class="line">137</span><br><span class="line">138</span><br><span class="line">139</span><br><span class="line">140</span><br><span class="line">141</span><br><span class="line">142</span><br><span class="line">143</span><br><span class="line">144</span><br><span class="line">145</span><br><span class="line">146</span><br><span class="line">147</span><br><span class="line">148</span><br><span class="line">149</span><br><span class="line">150</span><br><span class="line">151</span><br><span class="line">152</span><br><span class="line">153</span><br><span class="line">154</span><br><span class="line">155</span><br><span class="line">156</span><br><span class="line">157</span><br><span class="line">158</span><br><span class="line">159</span><br><span class="line">160</span><br><span class="line">161</span><br><span class="line">162</span><br><span class="line">163</span><br><span class="line">164</span><br><span class="line">165</span><br><span class="line">166</span><br><span class="line">167</span><br><span class="line">168</span><br><span class="line">169</span><br><span class="line">170</span><br><span class="line">171</span><br><span class="line">172</span><br></pre></td><td class="code"><pre><span class="line">import { execFile } from 'node:child_process';</span><br><span class="line">import { promisify } from 'node:util';</span><br><span class="line"></span><br><span class="line">const execFileAsync = promisify(execFile);</span><br><span class="line"></span><br><span class="line">export interface CommandNode {</span><br><span class="line">  bin: string;</span><br><span class="line">  args: string[];</span><br><span class="line">}</span><br><span class="line"></span><br><span class="line">interface UtilitySpec {</span><br><span class="line">  allowedFlags: Set&lt;string&gt;;</span><br><span class="line">  valueFlags: Set&lt;string&gt;;</span><br><span class="line">  maxPositionals: number;</span><br><span class="line">  allowedSubcommands?: Set&lt;string&gt;;</span><br><span class="line">}</span><br><span class="line"></span><br><span class="line">const UTILITY_SPECS: Record&lt;string, UtilitySpec&gt; = {</span><br><span class="line">  uniq: {</span><br><span class="line">    allowedFlags: new Set(['-c', '-d', '-u', '-i']),</span><br><span class="line">    valueFlags: new Set(),</span><br><span class="line">    maxPositionals: 1, // POSIX uniq 把第二个位置参数当输出文件，必须封顶为 1</span><br><span class="line">  },</span><br><span class="line">  sort: {</span><br><span class="line">    allowedFlags: new Set(['-r', '-n', '-u', '-f', '-k']),</span><br><span class="line">    valueFlags: new Set(['-k']),</span><br><span class="line">    maxPositionals: 4, // -o / --output / --compress-program 不在白名单里，直接拦截</span><br><span class="line">  },</span><br><span class="line">  rg: {</span><br><span class="line">    allowedFlags: new Set(['-n', '-i', '-l', '--files', '-g']),</span><br><span class="line">    valueFlags: new Set(['-g']),</span><br><span class="line">    maxPositionals: 4, // --pre 不在白名单里，防止借预处理器执行脚本</span><br><span class="line">  },</span><br><span class="line">  git: {</span><br><span class="line">    allowedFlags: new Set(['--stat', '--oneline', '-n', '--short', '-s']),</span><br><span class="line">    valueFlags: new Set(['-n']),</span><br><span class="line">    maxPositionals: 4,</span><br><span class="line">    allowedSubcommands: new Set(['status', 'diff', 'log', 'show']),</span><br><span class="line">  },</span><br><span class="line">};</span><br><span class="line"></span><br><span class="line">const FORBIDDEN_UNQUOTED = new Set([</span><br><span class="line">  '\n', '\r', ';', '|', '`', '$', '&gt;', '&lt;', '~', '*', '?', '{', '}', '(', ')', '\\',</span><br><span class="line">]);</span><br><span class="line"></span><br><span class="line">// 1. 单次编译：只接受 &amp;&amp; 连接的简单命令子集，未支持语法一律 fail-closed 升级确认</span><br><span class="line">export function compilePlan(raw: string): CommandNode[] {</span><br><span class="line">  const tokens: Array&lt;{ value: string; isAnd?: boolean }&gt; = [];</span><br><span class="line">  let i = 0;</span><br><span class="line"></span><br><span class="line">  while (i &lt; raw.length) {</span><br><span class="line">    while (i &lt; raw.length &amp;&amp; (raw[i] === ' ' || raw[i] === '\t')) i++;</span><br><span class="line">    if (i &gt;= raw.length) break;</span><br><span class="line"></span><br><span class="line">    if (raw[i] === '&amp;' &amp;&amp; raw[i + 1] === '&amp;') {</span><br><span class="line">      tokens.push({ value: '&amp;&amp;', isAnd: true });</span><br><span class="line">      i += 2;</span><br><span class="line">      continue;</span><br><span class="line">    }</span><br><span class="line">    if (raw[i] === '&amp;') throw new Error('ESCALATE:UNSUPPORTED_BACKGROUND_OP');</span><br><span class="line"></span><br><span class="line">    let word = '';</span><br><span class="line">    while (i &lt; raw.length &amp;&amp; raw[i] !== ' ' &amp;&amp; raw[i] !== '\t') {</span><br><span class="line">      const ch = raw[i];</span><br><span class="line">      if (ch === '&amp;' &amp;&amp; raw[i + 1] === '&amp;') break;</span><br><span class="line">      if (ch === &quot;'&quot; || ch === '&quot;') {</span><br><span class="line">        const quote = ch;</span><br><span class="line">        i++;</span><br><span class="line">        while (i &lt; raw.length &amp;&amp; raw[i] !== quote) {</span><br><span class="line">          if (quote === '&quot;' &amp;&amp; (raw[i] === '$' || raw[i] === '`' || raw[i] === '\\')) {</span><br><span class="line">            throw new Error(`ESCALATE:UNSUPPORTED_DOUBLE_QUOTE_CHAR:${raw[i]}`);</span><br><span class="line">          }</span><br><span class="line">          word += raw[i++];</span><br><span class="line">        }</span><br><span class="line">        if (i &gt;= raw.length) throw new Error('ESCALATE:UNTERMINATED_QUOTE');</span><br><span class="line">        i++;</span><br><span class="line">      } else {</span><br><span class="line">        if (FORBIDDEN_UNQUOTED.has(ch)) {</span><br><span class="line">          throw new Error(`ESCALATE:UNSUPPORTED_SYNTAX:${JSON.stringify(ch)}`);</span><br><span class="line">        }</span><br><span class="line">        word += ch;</span><br><span class="line">        i++;</span><br><span class="line">      }</span><br><span class="line">    }</span><br><span class="line">    tokens.push({ value: word });</span><br><span class="line">  }</span><br><span class="line"></span><br><span class="line">  const nodes: CommandNode[] = [];</span><br><span class="line">  let current: string[] = [];</span><br><span class="line">  for (const tok of tokens) {</span><br><span class="line">    if (tok.isAnd) {</span><br><span class="line">      if (current.length === 0) throw new Error('ESCALATE:EMPTY_COMMAND_SEGMENT');</span><br><span class="line">      nodes.push({ bin: current[0], args: current.slice(1) });</span><br><span class="line">      current = [];</span><br><span class="line">    } else {</span><br><span class="line">      current.push(tok.value);</span><br><span class="line">    }</span><br><span class="line">  }</span><br><span class="line">  if (current.length === 0) throw new Error('ESCALATE:EMPTY_COMMAND_SEGMENT');</span><br><span class="line">  nodes.push({ bin: current[0], args: current.slice(1) });</span><br><span class="line">  return nodes;</span><br><span class="line">}</span><br><span class="line"></span><br><span class="line">// 2. 正向能力校验：查程序名、子命令、选项白名单（含短选项拆包）与位置参数上限</span><br><span class="line">export function authorizePlan(nodes: CommandNode[]): void {</span><br><span class="line">  for (const { bin, args } of nodes) {</span><br><span class="line">    if (bin.includes('/') || bin.includes('\\') || bin.includes('=')) {</span><br><span class="line">      throw new Error(`ESCALATE:UNSAFE_COMMAND_HEAD:${bin}`);</span><br><span class="line">    }</span><br><span class="line">    const spec = UTILITY_SPECS[bin];</span><br><span class="line">    if (!spec) throw new Error(`ESCALATE:BINARY_NOT_ALLOWED:${bin}`);</span><br><span class="line"></span><br><span class="line">    let idx = 0;</span><br><span class="line">    if (spec.allowedSubcommands) {</span><br><span class="line">      const sub = args[0];</span><br><span class="line">      if (!sub || !spec.allowedSubcommands.has(sub)) {</span><br><span class="line">        throw new Error(`ESCALATE:SUBCOMMAND_NOT_ALLOWED:${bin} ${sub ?? ''}`);</span><br><span class="line">      }</span><br><span class="line">      idx = 1;</span><br><span class="line">    }</span><br><span class="line"></span><br><span class="line">    let positionals = 0;</span><br><span class="line">    let endOfFlags = false;</span><br><span class="line">    for (; idx &lt; args.length; idx++) {</span><br><span class="line">      const arg = args[idx];</span><br><span class="line">      if (!endOfFlags &amp;&amp; arg === '--') {</span><br><span class="line">        endOfFlags = true;</span><br><span class="line">        continue;</span><br><span class="line">      }</span><br><span class="line">      if (!endOfFlags &amp;&amp; arg.startsWith('--')) {</span><br><span class="line">        const flagName = arg.includes('=') ? arg.slice(0, arg.indexOf('=')) : arg;</span><br><span class="line">        if (!spec.allowedFlags.has(flagName)) throw new Error(`ESCALATE:FLAG_NOT_ALLOWED:${bin} ${flagName}`);</span><br><span class="line">        if (spec.valueFlags.has(flagName) &amp;&amp; !arg.includes('=')) {</span><br><span class="line">          if (++idx &gt;= args.length) throw new Error(`ESCALATE:MISSING_FLAG_VALUE:${flagName}`);</span><br><span class="line">        }</span><br><span class="line">      } else if (!endOfFlags &amp;&amp; arg.startsWith('-') &amp;&amp; arg.length &gt; 1) {</span><br><span class="line">        for (let j = 1; j &lt; arg.length; j++) {</span><br><span class="line">          const shortFlag = `-${arg[j]}`;</span><br><span class="line">          if (!spec.allowedFlags.has(shortFlag)) throw new Error(`ESCALATE:FLAG_NOT_ALLOWED:${bin} ${shortFlag}`);</span><br><span class="line">          if (spec.valueFlags.has(shortFlag)) {</span><br><span class="line">            if (j === arg.length - 1 &amp;&amp; ++idx &gt;= args.length) {</span><br><span class="line">              throw new Error(`ESCALATE:MISSING_FLAG_VALUE:${shortFlag}`);</span><br><span class="line">            }</span><br><span class="line">            break;</span><br><span class="line">          }</span><br><span class="line">        }</span><br><span class="line">      } else {</span><br><span class="line">        if (++positionals &gt; spec.maxPositionals) {</span><br><span class="line">          throw new Error(`ESCALATE:TOO_MANY_OPERANDS:${bin} max=${spec.maxPositionals}`);</span><br><span class="line">        }</span><br><span class="line">      }</span><br><span class="line">    }</span><br><span class="line">  }</span><br><span class="line">}</span><br><span class="line"></span><br><span class="line">// 3. 按编译结果直接派发：shell: false 等价于直接 execve，不再把字符串交回 /bin/sh</span><br><span class="line">export async function runApprovedCommand(raw: string, cwd: string) {</span><br><span class="line">  const plan = compilePlan(raw);</span><br><span class="line">  authorizePlan(plan);</span><br><span class="line"></span><br><span class="line">  const results: Array&lt;{ bin: string; stdout: string }&gt; = [];</span><br><span class="line">  for (const node of plan) {</span><br><span class="line">    const { stdout } = await execFileAsync(node.bin, node.args, {</span><br><span class="line">      cwd,</span><br><span class="line">      shell: false,</span><br><span class="line">      timeout: 10_000,</span><br><span class="line">      env: { PATH: process.env.PATH, LANG: 'C.UTF-8' },</span><br><span class="line">    });</span><br><span class="line">    results.push({ bin: node.bin, stdout });</span><br><span class="line">  }</span><br><span class="line">  return results;</span><br><span class="line">}</span><br></pre></td></tr></table></figure>
+<p>我在本地 Node 22 上实测过：<code>git status --short &amp;&amp; git log --oneline -n 2</code> 和 <code>uniq -c README.md</code> 正常放行并跑出结果；<code>uniq README.md /var/tmp/x</code> 会撞上 <code>TOO_MANY_OPERANDS</code>，<code>sort -o</code>、<code>rg --pre</code>、<code>git diff --output=...</code> 全撞上 <code>FLAG_NOT_ALLOWED</code>，多行注入直接被换行符拦截。执行阶段拿的是结构化 <code>bin</code> 和 <code>args</code>，原始字符串再也不会被 Shell 二次解释。</p>
+<h2 id="落地时最容易踩的两个坑"><a href="#落地时最容易踩的两个坑" class="headerlink" title="落地时最容易踩的两个坑"></a>落地时最容易踩的两个坑</h2>
+<h3 id="坑一以为关掉-shell-true-就高枕无忧忽略仓库隐式配置和-Windows-退路"><a href="#坑一以为关掉-shell-true-就高枕无忧忽略仓库隐式配置和-Windows-退路" class="headerlink" title="坑一：以为关掉 shell: true 就高枕无忧，忽略仓库隐式配置和 Windows 退路"></a>坑一：以为关掉 <code>shell: true</code> 就高枕无忧，忽略仓库隐式配置和 Windows 退路</h3>
+<p>单靠“不再进 Shell”挡不住全部问题。论文里专门交代过，早期没加工具能力规范的 ShellPlan 原型，依然放过了 32/55 的 Attack-BinSem 用例。而且光看命令行参数也不够——在不可信仓库里跑一条完全合法的 <code>git status</code>，如果本地 <code>.git/config</code> 埋了恶意过滤器（filter）、<code>fsmonitor</code> 或外部 diff 脚本，<code>git</code> 自己就会把它拉起来执行。因此 ShellPlan 跑 <code>git</code> 前会先用只读探针 <code>git config --list --show-scope -z</code> 过一遍配置白名单；若涉及可写重定向，打开文件时还要用 <code>O_PATH | O_DIRECTORY | O_NOFOLLOW</code> 逐级防符号链接竞态（TOCTOU），在 1,000 轮目录切换压测里做到了 0 次工作区外写入。</p>
+<p>写 Node.js 跨平台 CLI 还有个很实在的雷。Node.js 官方 <code>child_process</code> 文档明确写了：<code>execFile</code> 和 <code>spawn</code> 默认 <code>shell: false</code>，但 Windows 上的 <code>.bat</code> 和 <code>.cmd</code> 文件无法脱离终端单独执行，直接调 <code>execFile</code> 会报错。不少同学为了修 Windows 兼容，顺手加上 <code>shell: process.platform === 'win32'</code>。这一开关，前面做的单次编译防线在 Windows 上直接失效，参数又被拼回 <code>cmd.exe</code> 二次解析。真要跑 Windows 下的 <code>npm</code> 或项目脚本，应该显式定位 <code>.exe</code> 或直接让 <code>node</code> 跑入口 JS 文件，别拿 <code>shell: true</code> 凑合。</p>
+<h3 id="坑二忘了真实-Agent-满屏的-cd以及把审批白名单和-OS-沙盒绑死"><a href="#坑二忘了真实-Agent-满屏的-cd以及把审批白名单和-OS-沙盒绑死" class="headerlink" title="坑二：忘了真实 Agent 满屏的 cd，以及把审批白名单和 OS 沙盒绑死"></a>坑二：忘了真实 Agent 满屏的 <code>cd</code>，以及把审批白名单和 OS 沙盒绑死</h3>
+<p>从安全角度拒绝有状态的 <code>cd</code> 很干净，可放到真实轨迹里，可用性摩擦马上露出来了。论文在 SWE-bench Verified（48 条）和 OpenHands（12 条）合计 60 条轨迹里统计，仅 <code>cd</code>（130 次）和 <code>nl</code>（68 次）两项，就占了全部只读升级的 89.6%（198/221）。OpenHands 上甚至出现 0/108 放行，原因很简单：它的每条命令都带前缀 <code>cd /workspace/&lt;repo&gt; &amp;&amp; ...</code>。</p>
+<p>这反过来说明设计工具 Schema 时该换个思路：别让模型把切换目录拼进命令字符串里，而是把 <code>cwd</code> 做成 <code>run_command</code> 的一等结构化参数（或在无 Shell 执行器里维护逻辑工作目录），顺带把路径锁死在项目根目录内。至于沙盒隔离，原则更直白：审批白名单只管“要不要弹确认框”，OS 沙盒是底层的兜底隔离墙，两道开关必须彻底解耦，绝不能让 <code>allow</code> 规则顺手把沙盒关了。</p>
+<h2 id="小结"><a href="#小结" class="headerlink" title="小结"></a>小结</h2>
+<p>给 Coding Agent 做命令审批，关键是把“检查器读一遍、Shell 再读一遍”的双重解析拆掉：</p>
+<ul>
+<li>解析器差异（包括 <code>tree-sitter-bash</code> 的词法边界缺陷）、只读工具自带副作用的参数（如 <code>uniq</code> 第二参数、<code>sort -o</code>、<code>sed</code> 执行指令）以及审批规则关闭 OS 沙盒，是现有命令门控最容易漏水的三道缝。</li>
+<li>更稳的做法是将受限子集的命令只编译一次成结构化执行计划，按正向能力白名单校验参数，再以 <code>execve</code>（Node.js 里的 <code>shell: false</code>）直接派发，不再把原字符串交回 <code>/bin/sh</code>。</li>
+<li>落地时别用 <code>shell: true</code> 敷衍 Windows 兼容，别让白名单放松 OS 沙盒；同时把 <code>cwd</code> 抽成结构化参数，能消掉真实 Agent 轨迹里一大半无谓的拦截。</li>
+</ul>
+<p>参考：</p>
+<ul>
+<li><a href="https://arxiv.org/abs/2611.29546" target="_blank" rel="noopener">ParseGap: Testing What Coding Agents Authorize and What Shells Execute（arXiv:2611.29546, 2026-11-22）</a></li>
+<li><a href="https://code.claude.com/docs/en/sandboxing" target="_blank" rel="noopener">Configure the sandboxed Bash tool（Claude Code Docs）</a></li>
+<li><a href="https://nodejs.org/api/child_process.html" target="_blank" rel="noopener">Child process（Node.js Documentation）</a></li>
+</ul>
+    </div>
+
+    <footer class="post-footer">
+        <div class="post-tags">
+          <a href="/agent/" rel="tag"># Agent</a>
+          <a href="/agent/" rel="tag"># Coding Agent</a>
+          <a href="/agent/" rel="tag"># 工具执行</a>
+        </div>
+        <div class="post-nav">
+          <div class="post-nav-next post-nav-item">
+              <a href="/2026/11/28/well-known-search-and-http-query/" rel="next" title="让 Agent 查文档别再一页页硬爬：/.well-known/search 与 HTTP QUERY">
+                <i class="fa fa-chevron-left"></i> 让 Agent 查文档别再一页页硬爬：/.well-known/search 与 HTTP QUERY
+              </a>
+          </div>
+          <span class="post-nav-divider"></span>
+          <div class="post-nav-prev post-nav-item">
+              
+          </div>
+        </div>
+    </footer>
+  </div>
+  
+  
+  
+  </article>
+
+
+
+    <div class="post-spread">
+      
+    </div>
+  </div>
+
+
+          </div>
+          
+
+
+          
+
+  
+
+
+
+        </div>
+        
+          
+  
+  <div class="sidebar-toggle">
+    <div class="sidebar-toggle-line-wrap">
+      <span class="sidebar-toggle-line sidebar-toggle-line-first"></span>
+      <span class="sidebar-toggle-line sidebar-toggle-line-middle"></span>
+      <span class="sidebar-toggle-line sidebar-toggle-line-last"></span>
+    </div>
+  </div>
+
+  <aside id="sidebar" class="sidebar">
+    
+    <div class="sidebar-inner">
+
+      
+
+      
+        <ul class="sidebar-nav motion-element">
+          <li class="sidebar-nav-toc sidebar-nav-active" data-target="post-toc-wrap">
+            文章目录
+          </li>
+          <li class="sidebar-nav-overview" data-target="site-overview-wrap">
+            站点概览
+          </li>
+        </ul>
+      
+
+      <section class="site-overview-wrap sidebar-panel">
+        <div class="site-overview">
+          <div class="site-author motion-element" itemprop="author" itemscope itemtype="http://schema.org/Person">
+            
+              <img class="site-author-image" itemprop="image"
+                src="https://cdn.jsdelivr.net/gh/yc2hang/cdn-assets/avatar/avatar.jpg"
+                alt="ycblue" />
+            
+              <p class="site-author-name" itemprop="name">ycblue</p>
+              <p class="site-description motion-element" itemprop="description">stay hungry, stay foolish</p>
+          </div>
+
+          <nav class="site-state motion-element">
+
+            
+              <div class="site-state-item site-state-posts">
+              
+                <a href="/archives/%7C%7Carchive">
+              
+                  <span class="site-state-item-count">30</span>
+                  <span class="site-state-item-name">日志</span>
+                </a>
+              </div>
+            
+
+            
+              
+              
+              <div class="site-state-item site-state-categories">
+                <a href="/categories/index.html">
+                  <span class="site-state-item-count">3</span>
+                  <span class="site-state-item-name">分类</span>
+                </a>
+              </div>
+            
+
+            
+              
+              
+              <div class="site-state-item site-state-tags">
+                <a href="/tags/index.html">
+                  <span class="site-state-item-count">14</span>
+                  <span class="site-state-item-name">标签</span>
+                </a>
+              </div>
+            
+
+          </nav>
+
+          
+
+          
+            <div class="links-of-author motion-element">
+                
+                  <span class="links-of-author-item">
+                    <a href="https://github.com/yc2hang" target="_blank" title="GitHub">
+                      
+                        <i class="fa fa-fw fa-github"></i>GitHub</a>
+                  </span>
+                
+                  <span class="links-of-author-item">
+                    <a href="mailto:yc2hangycz@gmail.com" target="_blank" title="E-Mail">
+                      
+                        <i class="fa fa-fw fa-envelope"></i>E-Mail</a>
+                  </span>
+                
+            </div>
+          
+
+          
+          
+
+          
+          
+
+          
+
+        </div>
+      </section>
+
+      
+      <!--noindex-->
+        <section class="post-toc-wrap motion-element sidebar-panel sidebar-panel-active">
+          <div class="post-toc">
+
+            
+              
+            
+
+            
+              <div class="post-toc-content"><ol class="nav"><li class="nav-item nav-level-2"><a class="nav-link" href="#一条命令读两遍到底在哪三道缝里漏水"><span class="nav-number">1.</span> <span class="nav-text">一条命令读两遍，到底在哪三道缝里漏水</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#只编译一次绕过-Shell-直接-execve"><span class="nav-number">2.</span> <span class="nav-text">只编译一次，绕过 Shell 直接 execve</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#最小可运行示例Nodejs-里的单次编译与直接派发"><span class="nav-number">3.</span> <span class="nav-text">最小可运行示例：Node.js 里的单次编译与直接派发</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#落地时最容易踩的两个坑"><span class="nav-number">4.</span> <span class="nav-text">落地时最容易踩的两个坑</span></a><ol class="nav-child"><li class="nav-item nav-level-3"><a class="nav-link" href="#坑一以为关掉-shell-true-就高枕无忧忽略仓库隐式配置和-Windows-退路"><span class="nav-number">4.1.</span> <span class="nav-text">坑一：以为关掉 shell: true 就高枕无忧，忽略仓库隐式配置和 Windows 退路</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#坑二忘了真实-Agent-满屏的-cd以及把审批白名单和-OS-沙盒绑死"><span class="nav-number">4.2.</span> <span class="nav-text">坑二：忘了真实 Agent 满屏的 cd，以及把审批白名单和 OS 沙盒绑死</span></a></li></ol></li><li class="nav-item nav-level-2"><a class="nav-link" href="#小结"><span class="nav-number">5.</span> <span class="nav-text">小结</span></a></li></ol></div>
+            
+
+          </div>
+        </section>
+      <!--/noindex-->
+      
+
+      
+
+    </div>
+  </aside>
+
+
+        
+      </div>
+    </main>
+
+    <footer id="footer" class="footer">
+      <div class="footer-inner">
+        <div class="copyright">&copy; <span itemprop="copyrightYear">2025</span>
+  <span class="with-love">
+    <i class="fa fa-heart"></i>
+  </span>
+  <span class="author" itemprop="copyrightHolder">ycblue</span>
+
+  
+</div>
+
+
+  <div class="powered-by">由 <a class="theme-link" target="_blank" href="https://hexo.io">Hexo</a> 强力驱动</div>
+
+
+
+  <span class="post-meta-divider">|</span>
+
+
+
+  <div class="theme-info">主题 &mdash; <a class="theme-link" target="_blank" href="https://github.com/iissnan/hexo-theme-next">NexT.Mist</a> v5.1.4</div>
+
+
+
+
+        
+
+
+
+
+
+
+
+        
+      </div>
+    </footer>
+
+    
+      <div class="back-to-top">
+        <i class="fa fa-arrow-up"></i>
+        
+      </div>
+    
+
+    
+
+  </div>
+
+  
+
+<script type="text/javascript">
+  if (Object.prototype.toString.call(window.Promise) !== '[object Function]') {
+    window.Promise = null;
+  }
+</script>
+
+
+
+
+
+
+
+
+
+  
+
+
+  
+
+
+
+
+
+
+
+
+
+
+
+  
+  
+    <script type="text/javascript" src="/lib/jquery/index.js?v=2.1.3"></script>
+  
+
+  
+  
+    <script type="text/javascript" src="/lib/fastclick/lib/fastclick.min.js?v=1.0.6"></script>
+  
+
+  
+  
+    <script type="text/javascript" src="/lib/jquery_lazyload/jquery.lazyload.js?v=1.9.7"></script>
+  
+
+  
+  
+    <script type="text/javascript" src="/lib/velocity/velocity.min.js?v=1.2.1"></script>
+  
+
+  
+  
+    <script type="text/javascript" src="/lib/velocity/velocity.ui.min.js?v=1.2.1"></script>
+  
+
+  
+  
+    <script type="text/javascript" src="/lib/fancybox/source/jquery.fancybox.pack.js?v=2.1.5"></script>
+  
+
+  
+  
+    <script type="text/javascript" src="/lib/canvas-nest/canvas-nest.min.js"></script>
+  
+
+
+  
+
+
+  <script type="text/javascript" src="/js/src/utils.js?v=5.1.4"></script>
+
+  <script type="text/javascript" src="/js/src/motion.js?v=5.1.4"></script>
+
+
+
+  
+  
+
+  
+  <script type="text/javascript" src="/js/src/scrollspy.js?v=5.1.4"></script>
+<script type="text/javascript" src="/js/src/post-details.js?v=5.1.4"></script>
+
+
+
+  
+
+
+  <script type="text/javascript" src="/js/src/bootstrap.js?v=5.1.4"></script>
+
+
+
+  
+
+
+  
+
+
+
+
+	
+
+
+
+
+
+  
+
+
+
+
+
+  
+
+
+
+
+
+
+
+
+
+
+
+
+  
+
+  <script type="text/javascript">
+    // Popup Window;
+    var isfetched = false;
+    var isXml = true;
+    // Search DB path;
+    var search_path = "search.xml";
+    if (search_path.length === 0) {
+      search_path = "search.xml";
+    } else if (/json$/i.test(search_path)) {
+      isXml = false;
+    }
+    var path = "/" + search_path;
+    // monitor main search box;
+
+    var onPopupClose = function (e) {
+      $('.popup').hide();
+      $('#local-search-input').val('');
+      $('.search-result-list').remove();
+      $('#no-result').remove();
+      $(".local-search-pop-overlay").remove();
+      $('body').css('overflow', '');
+    }
+
+    function proceedsearch() {
+      $("body")
+        .append('<div class="search-popup-overlay local-search-pop-overlay"></div>')
+        .css('overflow', 'hidden');
+      $('.search-popup-overlay').click(onPopupClose);
+      $('.popup').toggle();
+      var $localSearchInput = $('#local-search-input');
+      $localSearchInput.attr("autocapitalize", "none");
+      $localSearchInput.attr("autocorrect", "off");
+      $localSearchInput.focus();
+    }
+
+    // search function;
+    var searchFunc = function(path, search_id, content_id) {
+      'use strict';
+
+      // start loading animation
+      $("body")
+        .append('<div class="search-popup-overlay local-search-pop-overlay">' +
+          '<div id="search-loading-icon">' +
+          '<i class="fa fa-spinner fa-pulse fa-5x fa-fw"></i>' +
+          '</div>' +
+          '</div>')
+        .css('overflow', 'hidden');
+      $("#search-loading-icon").css('margin', '20% auto 0 auto').css('text-align', 'center');
+
+      $.ajax({
+        url: path,
+        dataType: isXml ? "xml" : "json",
+        async: true,
+        success: function(res) {
+          // get the contents from search data
+          isfetched = true;
+          $('.popup').detach().appendTo('.header-inner');
+          var datas = isXml ? $("entry", res).map(function() {
+            return {
+              title: $("title", this).text(),
+              content: $("content",this).text(),
+              url: $("url" , this).text()
+            };
+          }).get() : res;
+          var input = document.getElementById(search_id);
+          var resultContent = document.getElementById(content_id);
+          var inputEventFunction = function() {
+            var searchText = input.value.trim().toLowerCase();
+            var keywords = searchText.split(/[\s\-]+/);
+            if (keywords.length > 1) {
+              keywords.push(searchText);
+            }
+            var resultItems = [];
+            if (searchText.length > 0) {
+              // perform local searching
+              datas.forEach(function(data) {
+                var isMatch = false;
+                var hitCount = 0;
+                var searchTextCount = 0;
+                var title = data.title.trim();
+                var titleInLowerCase = title.toLowerCase();
+                var content = data.content.trim().replace(/<[^>]+>/g,"");
+                var contentInLowerCase = content.toLowerCase();
+                var articleUrl = decodeURIComponent(data.url);
+                var indexOfTitle = [];
+                var indexOfContent = [];
+                // only match articles with not empty titles
+                if(title != '') {
+                  keywords.forEach(function(keyword) {
+                    function getIndexByWord(word, text, caseSensitive) {
+                      var wordLen = word.length;
+                      if (wordLen === 0) {
+                        return [];
+                      }
+                      var startPosition = 0, position = [], index = [];
+                      if (!caseSensitive) {
+                        text = text.toLowerCase();
+                        word = word.toLowerCase();
+                      }
+                      while ((position = text.indexOf(word, startPosition)) > -1) {
+                        index.push({position: position, word: word});
+                        startPosition = position + wordLen;
+                      }
+                      return index;
+                    }
+
+                    indexOfTitle = indexOfTitle.concat(getIndexByWord(keyword, titleInLowerCase, false));
+                    indexOfContent = indexOfContent.concat(getIndexByWord(keyword, contentInLowerCase, false));
+                  });
+                  if (indexOfTitle.length > 0 || indexOfContent.length > 0) {
+                    isMatch = true;
+                    hitCount = indexOfTitle.length + indexOfContent.length;
+                  }
+                }
+
+                // show search results
+
+                if (isMatch) {
+                  // sort index by position of keyword
+
+                  [indexOfTitle, indexOfContent].forEach(function (index) {
+                    index.sort(function (itemLeft, itemRight) {
+                      if (itemRight.position !== itemLeft.position) {
+                        return itemRight.position - itemLeft.position;
+                      } else {
+                        return itemLeft.word.length - itemRight.word.length;
+                      }
+                    });
+                  });
+
+                  // merge hits into slices
+
+                  function mergeIntoSlice(text, start, end, index) {
+                    var item = index[index.length - 1];
+                    var position = item.position;
+                    var word = item.word;
+                    var hits = [];
+                    var searchTextCountInSlice = 0;
+                    while (position + word.length <= end && index.length != 0) {
+                      if (word === searchText) {
+                        searchTextCountInSlice++;
+                      }
+                      hits.push({position: position, length: word.length});
+                      var wordEnd = position + word.length;
+
+                      // move to next position of hit
+
+                      index.pop();
+                      while (index.length != 0) {
+                        item = index[index.length - 1];
+                        position = item.position;
+                        word = item.word;
+                        if (wordEnd > position) {
+                          index.pop();
+                        } else {
+                          break;
+                        }
+                      }
+                    }
+                    searchTextCount += searchTextCountInSlice;
+                    return {
+                      hits: hits,
+                      start: start,
+                      end: end,
+                      searchTextCount: searchTextCountInSlice
+                    };
+                  }
+
+                  var slicesOfTitle = [];
+                  if (indexOfTitle.length != 0) {
+                    slicesOfTitle.push(mergeIntoSlice(title, 0, title.length, indexOfTitle));
+                  }
+
+                  var slicesOfContent = [];
+                  while (indexOfContent.length != 0) {
+                    var item = indexOfContent[indexOfContent.length - 1];
+                    var position = item.position;
+                    var word = item.word;
+                    // cut out 100 characters
+                    var start = position - 20;
+                    var end = position + 80;
+                    if(start < 0){
+                      start = 0;
+                    }
+                    if (end < position + word.length) {
+                      end = position + word.length;
+                    }
+                    if(end > content.length){
+                      end = content.length;
+                    }
+                    slicesOfContent.push(mergeIntoSlice(content, start, end, indexOfContent));
+                  }
+
+                  // sort slices in content by search text's count and hits' count
+
+                  slicesOfContent.sort(function (sliceLeft, sliceRight) {
+                    if (sliceLeft.searchTextCount !== sliceRight.searchTextCount) {
+                      return sliceRight.searchTextCount - sliceLeft.searchTextCount;
+                    } else if (sliceLeft.hits.length !== sliceRight.hits.length) {
+                      return sliceRight.hits.length - sliceLeft.hits.length;
+                    } else {
+                      return sliceLeft.start - sliceRight.start;
+                    }
+                  });
+
+                  // select top N slices in content
+
+                  var upperBound = parseInt('1');
+                  if (upperBound >= 0) {
+                    slicesOfContent = slicesOfContent.slice(0, upperBound);
+                  }
+
+                  // highlight title and content
+
+                  function highlightKeyword(text, slice) {
+                    var result = '';
+                    var prevEnd = slice.start;
+                    slice.hits.forEach(function (hit) {
+                      result += text.substring(prevEnd, hit.position);
+                      var end = hit.position + hit.length;
+                      result += '<b class="search-keyword">' + text.substring(hit.position, end) + '</b>';
+                      prevEnd = end;
+                    });
+                    result += text.substring(prevEnd, slice.end);
+                    return result;
+                  }
+
+                  var resultItem = '';
+
+                  if (slicesOfTitle.length != 0) {
+                    resultItem += "<li><a href='" + articleUrl + "' class='search-result-title'>" + highlightKeyword(title, slicesOfTitle[0]) + "</a>";
+                  } else {
+                    resultItem += "<li><a href='" + articleUrl + "' class='search-result-title'>" + title + "</a>";
+                  }
+
+                  slicesOfContent.forEach(function (slice) {
+                    resultItem += "<a href='" + articleUrl + "'>" +
+                      "<p class=\"search-result\">" + highlightKeyword(content, slice) +
+                      "...</p>" + "</a>";
+                  });
+
+                  resultItem += "</li>";
+                  resultItems.push({
+                    item: resultItem,
+                    searchTextCount: searchTextCount,
+                    hitCount: hitCount,
+                    id: resultItems.length
+                  });
+                }
+              })
+            };
+            if (keywords.length === 1 && keywords[0] === "") {
+              resultContent.innerHTML = '<div id="no-result"><i class="fa fa-search fa-5x" /></div>'
+            } else if (resultItems.length === 0) {
+              resultContent.innerHTML = '<div id="no-result"><i class="fa fa-frown-o fa-5x" /></div>'
+            } else {
+              resultItems.sort(function (resultLeft, resultRight) {
+                if (resultLeft.searchTextCount !== resultRight.searchTextCount) {
+                  return resultRight.searchTextCount - resultLeft.searchTextCount;
+                } else if (resultLeft.hitCount !== resultRight.hitCount) {
+                  return resultRight.hitCount - resultLeft.hitCount;
+                } else {
+                  return resultRight.id - resultLeft.id;
+                }
+              });
+              var searchResultList = '<ul class=\"search-result-list\">';
+              resultItems.forEach(function (result) {
+                searchResultList += result.item;
+              })
+              searchResultList += "</ul>";
+              resultContent.innerHTML = searchResultList;
+            }
+          }
+
+          if ('auto' === 'auto') {
+            input.addEventListener('input', inputEventFunction);
+          } else {
+            $('.search-icon').click(inputEventFunction);
+            input.addEventListener('keypress', function (event) {
+              if (event.keyCode === 13) {
+                inputEventFunction();
+              }
+            });
+          }
+
+          // remove loading animation
+          $(".local-search-pop-overlay").remove();
+          $('body').css('overflow', '');
+
+          proceedsearch();
+        }
+      });
+    }
+
+    // handle and trigger popup window;
+    $('.popup-trigger').click(function(e) {
+      e.stopPropagation();
+      if (isfetched === false) {
+        searchFunc(path, 'local-search-input', 'local-search-result');
+      } else {
+        proceedsearch();
+      };
+    });
+
+    $('.popup-btn-close').click(onPopupClose);
+    $('.popup').click(function(e){
+      e.stopPropagation();
+    });
+    $(document).on('keyup', function (event) {
+      var shouldDismissSearchPopup = event.which === 27 &&
+        $('.search-popup').is(':visible');
+      if (shouldDismissSearchPopup) {
+        onPopupClose();
+      }
+    });
+  </script>
+
+
+
+
+
+  
+
+  
+
+  
+
+  
+  
+
+  
+
+  
+
+  
+
+</body>
+</html>
