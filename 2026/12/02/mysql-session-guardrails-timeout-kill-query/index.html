@@ -1,0 +1,1058 @@
+<!DOCTYPE html>
+
+
+
+  
+
+
+<html class="theme-next mist use-motion" lang="zh-Hans">
+<head>
+  <meta charset="UTF-8"/>
+<meta http-equiv="X-UA-Compatible" content="IE=edge" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1"/>
+<meta name="theme-color" content="#222">
+
+
+
+
+
+
+
+
+
+<meta http-equiv="Cache-Control" content="no-transform" />
+<meta http-equiv="Cache-Control" content="no-siteapp" />
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  
+  
+  <link href="/lib/fancybox/source/jquery.fancybox.css?v=2.1.5" rel="stylesheet" type="text/css" />
+
+
+
+
+
+
+
+<link href="/lib/font-awesome/css/font-awesome.min.css?v=4.6.2" rel="stylesheet" type="text/css" />
+
+<link href="/css/main.css?v=5.1.4" rel="stylesheet" type="text/css" />
+
+
+  <link rel="apple-touch-icon" sizes="180x180" href="/images/apple-touch-icon-next.png?v=5.1.4">
+
+
+  <link rel="icon" type="image/png" sizes="32x32" href="/images/favicon-32x32-next.png?v=5.1.4">
+
+
+  <link rel="icon" type="image/png" sizes="16x16" href="/images/favicon-16x16-next.png?v=5.1.4">
+
+
+  <link rel="mask-icon" href="/images/logo.svg?v=5.1.4" color="#222">
+
+
+
+
+
+  <meta name="keywords" content="Agent,工具安全,MySQL,数问工作台," />
+
+
+
+
+
+
+
+
+
+
+<meta name="description" content="给数问工作台写数据库执行层时，我一开始以为应用层 AST 校验加上 mysql2 的 query timeout 和 conn.destroy() 就够兜底了。翻完驱动源码和官方文档才发现，客户端超时压根停不掉数据库里正在跑的语句，连接池还会串状态。记录这次把只读事务、服务端超时降级和独立连接 KILL QUERY 下沉到 MySQL 会话层的完整改造。">
+<meta property="og:type" content="article">
+<meta property="og:title" content="数据库 Agent 别只靠 AST 和客户端超时：会话只读、服务端超时与 KILL QUERY">
+<meta property="og:url" content="http://yc-sky.top/2026/12/02/mysql-session-guardrails-timeout-kill-query/index.html">
+<meta property="og:site_name" content="Yc的博客">
+<meta property="og:description" content="给数问工作台写数据库执行层时，我一开始以为应用层 AST 校验加上 mysql2 的 query timeout 和 conn.destroy() 就够兜底了。翻完驱动源码和官方文档才发现，客户端超时压根停不掉数据库里正在跑的语句，连接池还会串状态。记录这次把只读事务、服务端超时降级和独立连接 KILL QUERY 下沉到 MySQL 会话层的完整改造。">
+<meta property="article:published_time" content="2026-12-02T08:00:00.000Z">
+<meta property="article:modified_time" content="2026-12-02T08:00:00.000Z">
+<meta property="article:author" content="ycblue">
+<meta property="article:tag" content="Agent">
+<meta property="article:tag" content="工具安全">
+<meta property="article:tag" content="MySQL">
+<meta property="article:tag" content="数问工作台">
+<meta name="twitter:card" content="summary">
+
+
+
+<script type="text/javascript" id="hexo.configurations">
+  var NexT = window.NexT || {};
+  var CONFIG = {
+    root: '/',
+    scheme: 'Mist',
+    version: '5.1.4',
+    sidebar: {"position":"left","display":"hide","offset":12,"b2t":false,"scrollpercent":false,"onmobile":false},
+    fancybox: true,
+    tabs: true,
+    motion: {"enable":true,"async":false,"transition":{"post_block":"fadeIn","post_header":"slideDownIn","post_body":"slideDownIn","coll_header":"slideLeftIn","sidebar":"slideUpIn"}},
+    duoshuo: {
+      userId: '0',
+      author: '博主'
+    },
+    algolia: {
+      applicationID: '',
+      apiKey: '',
+      indexName: '',
+      hits: {"per_page":10},
+      labels: {"input_placeholder":"Search for Posts","hits_empty":"We didn't find any results for the search: ${query}","hits_stats":"${hits} results found in ${time} ms"}
+    }
+  };
+</script>
+
+
+
+  <link rel="canonical" href="http://yc-sky.top/2026/12/02/mysql-session-guardrails-timeout-kill-query/"/>
+
+
+
+
+
+  <title>数据库 Agent 别只靠 AST 和客户端超时：会话只读、服务端超时与 KILL QUERY | Yc的博客</title>
+  
+
+
+
+
+
+
+
+
+<meta name="generator" content="Hexo 4.2.0"></head>
+
+<body itemscope itemtype="http://schema.org/WebPage" lang="zh-Hans">
+
+  
+  
+    
+  
+
+  <div class="container sidebar-position-left page-post-detail">
+    <div class="headband"></div>
+
+    <header id="header" class="header" itemscope itemtype="http://schema.org/WPHeader">
+      <div class="header-inner"><div class="site-brand-wrapper">
+  <div class="site-meta ">
+    
+
+    <div class="custom-logo-site-title">
+      <a href="/"  class="brand" rel="start">
+        <span class="logo-line-before"><i></i></span>
+        <span class="site-title">Yc的博客</span>
+        <span class="logo-line-after"><i></i></span>
+      </a>
+    </div>
+      
+        <p class="site-subtitle"></p>
+      
+  </div>
+
+  <div class="site-nav-toggle">
+    <button>
+      <span class="btn-bar"></span>
+      <span class="btn-bar"></span>
+      <span class="btn-bar"></span>
+    </button>
+  </div>
+</div>
+
+<nav class="site-nav">
+  
+
+  
+    <ul id="menu" class="menu">
+      
+        
+        <li class="menu-item menu-item-home">
+          <a href="/" rel="section">
+            
+              <i class="menu-item-icon fa fa-fw fa-home"></i> <br />
+            
+            首页
+          </a>
+        </li>
+      
+        
+        <li class="menu-item menu-item-agent">
+          <a href="/agent/" rel="section">
+              <i class="menu-item-icon fa fa-fw fa-lightbulb-o"></i> <br />
+            Agent
+          </a>
+        </li>
+        <li class="menu-item menu-item-tags">
+          <a href="/tags/" rel="section">
+            
+              <i class="menu-item-icon fa fa-fw fa-tags"></i> <br />
+            
+            标签
+          </a>
+        </li>
+      
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives/" rel="section">
+            
+              <i class="menu-item-icon fa fa-fw fa-archive"></i> <br />
+            
+            归档
+          </a>
+        </li>
+      
+
+      
+        <li class="menu-item menu-item-search">
+          
+            <a href="javascript:;" class="popup-trigger">
+          
+            
+              <i class="menu-item-icon fa fa-search fa-fw"></i> <br />
+            
+            搜索
+          </a>
+        </li>
+      
+    </ul>
+  
+
+  
+    <div class="site-search">
+      
+  <div class="popup search-popup local-search-popup">
+  <div class="local-search-header clearfix">
+    <span class="search-icon">
+      <i class="fa fa-search"></i>
+    </span>
+    <span class="popup-btn-close">
+      <i class="fa fa-times-circle"></i>
+    </span>
+    <div class="local-search-input-wrapper">
+      <input autocomplete="off"
+             placeholder="搜索..." spellcheck="false"
+             type="text" id="local-search-input">
+    </div>
+  </div>
+  <div id="local-search-result"></div>
+</div>
+
+
+
+    </div>
+  
+</nav>
+
+
+
+ </div>
+    </header>
+
+    <main id="main" class="main">
+      <div class="main-inner">
+        <div class="content-wrap">
+          <div id="content" class="content">
+            
+
+  <div id="posts" class="posts-expand">
+    
+
+  
+
+  
+  
+  
+
+  <article class="post post-type-normal" itemscope itemtype="http://schema.org/Article">
+  
+  
+  
+  <div class="post-block">
+    <link itemprop="mainEntityOfPage" href="http://yc-sky.top/2026/12/02/mysql-session-guardrails-timeout-kill-query/">
+
+    <span hidden itemprop="author" itemscope itemtype="http://schema.org/Person">
+      <meta itemprop="name" content="ycblue">
+      <meta itemprop="description" content="">
+      <meta itemprop="image" content="https://cdn.jsdelivr.net/gh/yc2hang/cdn-assets/avatar/avatar.jpg">
+    </span>
+
+    <span hidden itemprop="publisher" itemscope itemtype="http://schema.org/Organization">
+      <meta itemprop="name" content="Yc的博客">
+    </span>
+
+    
+      <header class="post-header">
+
+        
+        
+          <h1 class="post-title" itemprop="name headline">数据库 Agent 别只靠 AST 和客户端超时：会话只读、服务端超时与 KILL QUERY</h1>
+        
+      </header>
+    
+
+    
+    
+    
+    <div class="post-body" itemprop="articleBody">
+<p>之前在<a href="https://github.com/annoyc/deepseek-db-chat" target="_blank" rel="noopener">数问工作台</a>里做 SQL 安全边界时，我先把应用层的防线补齐了：进执行入口前用 <code>node-sql-parser</code> 解析 AST 拦住非白名单语句，每次调用用 <code>mysql2</code> 配上 30 秒 <code>timeout</code>，用户点“停止”时靠 <code>AbortSignal</code> 调 <code>conn.destroy()</code> 断开连接。</p>
+<a id="more"></a>
+<p>那时候我的直觉还是写前端 <code>fetch(url, { signal })</code> 养出来的：请求发出去，超了时或者 <code>abort()</code> 一调，连接断了，后端活儿也就停了。</p>
+<p>后来翻了一遍 MySQL2 官方的 Timeouts 文档，又顺手点进项目里 <code>node_modules/mysql2</code> 看了两眼源码，才发现这层理解在数据库场景里漏了两个大口子。</p>
+<p>第一个口子在超时和取消。MySQL2 文档开头写得很直白：驱动层的所有客户端超时选项，都不会停掉数据库服务端已经在跑的语句。给 <code>query()</code> 传 <code>timeout: 30000</code> 后，到点触发 <code>PROTOCOL_SEQUENCE_TIMEOUT</code>，驱动只是本地定时器响了、不再把结果交给你，既不会给 MySQL 发取消包，还会继续把服务端吐回来的包读完丢掉。你要是这时候把连接 <code>release()</code> 回连接池，下一个请求拿到这条连接，还得干等前面那条僵尸查询跑完。就算调了 <code>conn.destroy()</code>，在 <code>mysql2</code> 里它也只是 <code>close()</code> 的别名，本地调用 <code>this.stream.end()</code> 关掉流而已，既不能保证服务端马上停手，甚至不保证正在 <code>await</code> 的 <code>conn.query()</code> Promise 会立刻 settle。</p>
+<p>第二个口子在只读边界。AST 校验跑在 Node.js 里，如果哪天碰到解析器没覆盖到的方言写法、带副作用的函数，或者以后新加了一个查询入口漏了校验，底层那条数据库连接默认还是 <code>READ WRITE</code> 状态。</p>
+<p>所以这两天在 commit <code>6ca6a74</code> 里，我把数问工作台的 SQL 执行护栏往下一层，直接压到了 MySQL 会话层。</p>
+<h2 id="把三道护栏下沉到-MySQL-会话层"><a href="#把三道护栏下沉到-MySQL-会话层" class="headerlink" title="把三道护栏下沉到 MySQL 会话层"></a>把三道护栏下沉到 MySQL 会话层</h2>
+<p>这次改完之后，真正落到数据库上的防线变成了三层，各管一段：</p>
+<p>第一层是会话级只读事务，并且严格默认拒绝（fail-closed）。在发业务查询和元数据探查前，连接上先执行 <code>SET SESSION TRANSACTION READ ONLY</code>。按 MySQL 和 MariaDB 的 <code>SET TRANSACTION</code> 语义，带了 <code>SESSION</code> 关键字才会作用于这条连接后续的所有事务（如果漏写 <code>SESSION</code>，只管紧接着的下一条事务）；一旦处于只读事务里，写操作会被数据库引擎直接拦下并返回 <code>ER_CANT_EXECUTE_IN_READ_ONLY_TRANSACTION</code>（<code>errno</code> <code>1792</code>）。在 <a href="https://github.com/annoyc/deepseek-db-chat/blob/6ca6a74677da04465bdbef68de0a10a51a395cbf/src/server/database.ts#L158-L177" target="_blank" rel="noopener"><code>configureSessionGuard</code></a> 里，这条语句故意不做降级捕获——设置失败直接抛错，后面的业务 SQL 根本不发。哪怕这个连接在服务端白名单里开了写模式，<a href="https://github.com/annoyc/deepseek-db-chat/blob/6ca6a74677da04465bdbef68de0a10a51a395cbf/src/server/database.ts#L486" target="_blank" rel="noopener"><code>executeQuery</code></a> 也是看当前语句本身是不是写操作（<code>prepared.isWrite</code>）来选模式：查数据的 <code>SELECT</code> 照样锁死 <code>READ ONLY</code>，只有确认放行的 DML 才临时切 <code>READ WRITE</code>，跑完立刻还原。</p>
+<p>第二层是服务端执行超时，加上 MySQL 与 MariaDB 的方言自动降级。MySQL 和 MariaDB 在超时变量上长得像但细节不一样：MySQL 用 <code>max_execution_time</code>，单位是毫秒，只作用于只读 <code>SELECT</code>（不含存储过程内部），超时返回非致命错误 <code>ER_QUERY_TIMEOUT</code>（<code>errno</code> <code>3024</code>）；MariaDB 用 <code>max_statement_time</code>，单位是秒（支持小数），能中止存储过程之外的各类语句，超时返回 <code>errno</code> <code>1969</code>（<code>ER_STATEMENT_TIMEOUT</code>）。<a href="https://github.com/annoyc/deepseek-db-chat/blob/6ca6a74677da04465bdbef68de0a10a51a395cbf/src/server/database.ts#L102-L152" target="_blank" rel="noopener"><code>applyServerExecutionTimeout</code></a> 第一次在连接池上跑查询时，先试 <code>SET SESSION max_execution_time = 30000</code>；如果数据库报 <code>ER_UNKNOWN_SYSTEM_VARIABLE</code>（<code>errno</code> <code>1193</code>），就自动试探 MariaDB 的 <code>SET SESSION max_statement_time = 30</code>；如果遇到云代理或权限限制（<code>1193</code>、<code>1227</code>、<code>1290</code>），就把这个连接池在 <code>WeakMap</code> 里记为 <code>unsupported</code>，后面不再重复试探，退回客户端超时加 <code>KILL QUERY</code> 兜底。</p>
+<p>第三层是带外 <code>KILL QUERY &lt;threadId&gt;</code>。只要是在途查询（<code>queryInFlight</code>）撞上用户主动取消（<code>AbortSignal</code>）或者客户端先报了 <code>PROTOCOL_SEQUENCE_TIMEOUT</code>，代码一边销毁当前连接，一边通过 <a href="https://github.com/annoyc/deepseek-db-chat/blob/6ca6a74677da04465bdbef68de0a10a51a395cbf/src/server/database.ts#L183-L236" target="_blank" rel="noopener"><code>killServerQuery</code></a> 另起一条独立的短连接，向服务端发 <code>KILL QUERY &lt;threadId&gt;</code>。按 MySQL/MariaDB 的权限规则，普通数据库账号就算没有 <code>CONNECTION ADMIN</code> 或 <code>SUPER</code> 权限，也允许杀掉自己账号下的查询线程，而且 <code>KILL QUERY</code> 只终止正在跑的那条语句，比盲断本地 Socket 靠谱得多。</p>
+<h2 id="最小可运行骨架会话保护写模式还原与独立-KILL"><a href="#最小可运行骨架会话保护写模式还原与独立-KILL" class="headerlink" title="最小可运行骨架：会话保护、写模式还原与独立 KILL"></a>最小可运行骨架：会话保护、写模式还原与独立 KILL</h2>
+<p>把上面这套流程从 <a href="https://github.com/annoyc/deepseek-db-chat/blob/6ca6a74677da04465bdbef68de0a10a51a395cbf/src/server/database.ts#L480-L605" target="_blank" rel="noopener"><code>src/server/database.ts</code></a> 里抽成一份不依赖业务框架的 TypeScript 骨架，核心逻辑不到 100 行，装上 <code>mysql2</code> 就能直接嵌进任何数据库 Agent：</p>
+<figure class="highlight typescript"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br><span class="line">30</span><br><span class="line">31</span><br><span class="line">32</span><br><span class="line">33</span><br><span class="line">34</span><br><span class="line">35</span><br><span class="line">36</span><br><span class="line">37</span><br><span class="line">38</span><br><span class="line">39</span><br><span class="line">40</span><br><span class="line">41</span><br><span class="line">42</span><br><span class="line">43</span><br><span class="line">44</span><br><span class="line">45</span><br><span class="line">46</span><br><span class="line">47</span><br><span class="line">48</span><br><span class="line">49</span><br><span class="line">50</span><br><span class="line">51</span><br><span class="line">52</span><br><span class="line">53</span><br><span class="line">54</span><br><span class="line">55</span><br><span class="line">56</span><br><span class="line">57</span><br><span class="line">58</span><br><span class="line">59</span><br><span class="line">60</span><br><span class="line">61</span><br><span class="line">62</span><br><span class="line">63</span><br><span class="line">64</span><br><span class="line">65</span><br><span class="line">66</span><br><span class="line">67</span><br><span class="line">68</span><br><span class="line">69</span><br><span class="line">70</span><br><span class="line">71</span><br><span class="line">72</span><br><span class="line">73</span><br><span class="line">74</span><br><span class="line">75</span><br><span class="line">76</span><br><span class="line">77</span><br><span class="line">78</span><br><span class="line">79</span><br><span class="line">80</span><br><span class="line">81</span><br><span class="line">82</span><br><span class="line">83</span><br><span class="line">84</span><br><span class="line">85</span><br><span class="line">86</span><br><span class="line">87</span><br><span class="line">88</span><br><span class="line">89</span><br><span class="line">90</span><br><span class="line">91</span><br><span class="line">92</span><br><span class="line">93</span><br><span class="line">94</span><br><span class="line">95</span><br><span class="line">96</span><br><span class="line">97</span><br><span class="line">98</span><br><span class="line">99</span><br><span class="line">100</span><br><span class="line">101</span><br><span class="line">102</span><br><span class="line">103</span><br><span class="line">104</span><br><span class="line">105</span><br><span class="line">106</span><br><span class="line">107</span><br><span class="line">108</span><br><span class="line">109</span><br><span class="line">110</span><br><span class="line">111</span><br><span class="line">112</span><br><span class="line">113</span><br><span class="line">114</span><br><span class="line">115</span><br><span class="line">116</span><br><span class="line">117</span><br><span class="line">118</span><br><span class="line">119</span><br><span class="line">120</span><br><span class="line">121</span><br><span class="line">122</span><br><span class="line">123</span><br><span class="line">124</span><br><span class="line">125</span><br><span class="line">126</span><br><span class="line">127</span><br><span class="line">128</span><br><span class="line">129</span><br><span class="line">130</span><br><span class="line">131</span><br><span class="line">132</span><br><span class="line">133</span><br><span class="line">134</span><br></pre></td><td class="code"><pre><span class="line">import mysql from 'mysql2/promise'</span><br><span class="line"></span><br><span class="line">type SessionMode = 'readonly' | 'write'</span><br><span class="line">type TimeoutDialect = 'mysql' | 'mariadb' | 'unsupported'</span><br><span class="line"></span><br><span class="line">const poolDialects = new WeakMap&lt;mysql.Pool, TimeoutDialect&gt;()</span><br><span class="line"></span><br><span class="line">async function applyServerTimeout(pool: mysql.Pool, conn: mysql.PoolConnection, timeoutMs: number) {</span><br><span class="line">  const dialect = poolDialects.get(pool) ?? 'mysql'</span><br><span class="line">  if (dialect === 'unsupported') return</span><br><span class="line"></span><br><span class="line">  const safeMs = Math.max(1, Math.trunc(timeoutMs))</span><br><span class="line">  const safeSec = Number((safeMs / 1000).toFixed(3))</span><br><span class="line"></span><br><span class="line">  if (dialect === 'mariadb') {</span><br><span class="line">    await conn.query({ sql: `SET SESSION max_statement_time = ${safeSec}`, timeout: safeMs })</span><br><span class="line">    return</span><br><span class="line">  }</span><br><span class="line"></span><br><span class="line">  try {</span><br><span class="line">    await conn.query({ sql: `SET SESSION max_execution_time = ${safeMs}`, timeout: safeMs })</span><br><span class="line">    poolDialects.set(pool, 'mysql')</span><br><span class="line">  } catch (err: any) {</span><br><span class="line">    if (err?.code === 'ER_UNKNOWN_SYSTEM_VARIABLE' || err?.errno === 1193) {</span><br><span class="line">      try {</span><br><span class="line">        await conn.query({ sql: `SET SESSION max_statement_time = ${safeSec}`, timeout: safeMs })</span><br><span class="line">        poolDialects.set(pool, 'mariadb')</span><br><span class="line">        return</span><br><span class="line">      } catch {</span><br><span class="line">        poolDialects.set(pool, 'unsupported')</span><br><span class="line">        return</span><br><span class="line">      }</span><br><span class="line">    }</span><br><span class="line">    if ([1227, 1290].includes(err?.errno)) {</span><br><span class="line">      poolDialects.set(pool, 'unsupported')</span><br><span class="line">      return</span><br><span class="line">    }</span><br><span class="line">    throw err</span><br><span class="line">  }</span><br><span class="line">}</span><br><span class="line"></span><br><span class="line">async function killServerQuery(connOpts: mysql.ConnectionOptions, threadId: unknown, deadlineMs = 2_000) {</span><br><span class="line">  if (typeof threadId !== 'number' || !Number.isSafeInteger(threadId) || threadId &lt;= 0) return</span><br><span class="line"></span><br><span class="line">  let killer: mysql.Connection | undefined</span><br><span class="line">  let timedOut = false</span><br><span class="line">  let timer: ReturnType&lt;typeof setTimeout&gt; | undefined</span><br><span class="line">  const close = (c?: mysql.Connection) =&gt; { try { c?.destroy() } catch {} }</span><br><span class="line"></span><br><span class="line">  try {</span><br><span class="line">    const work = (async () =&gt; {</span><br><span class="line">      const created = await mysql.createConnection({ ...connOpts, connectTimeout: deadlineMs })</span><br><span class="line">      if (timedOut) { close(created); return }</span><br><span class="line">      killer = created</span><br><span class="line">      await created.query({ sql: `KILL QUERY ${threadId}`, timeout: deadlineMs })</span><br><span class="line">    })()</span><br><span class="line">    work.catch(() =&gt; {})</span><br><span class="line">    const deadline = new Promise&lt;never&gt;((_, reject) =&gt; {</span><br><span class="line">      timer = setTimeout(() =&gt; { timedOut = true; close(killer); reject(new Error('KILL QUERY timed out')) }, deadlineMs)</span><br><span class="line">      timer.unref?.()</span><br><span class="line">    })</span><br><span class="line">    await Promise.race([work, deadline])</span><br><span class="line">  } catch (err: any) {</span><br><span class="line">    if (err?.code !== 'ER_NO_SUCH_THREAD') console.warn('KILL QUERY failed:', err?.code ?? 'UNKNOWN')</span><br><span class="line">  } finally {</span><br><span class="line">    if (timer) clearTimeout(timer)</span><br><span class="line">    close(killer)</span><br><span class="line">  }</span><br><span class="line">}</span><br><span class="line"></span><br><span class="line">export async function runGuardedQuery(</span><br><span class="line">  pool: mysql.Pool,</span><br><span class="line">  connOpts: mysql.ConnectionOptions,</span><br><span class="line">  sql: string,</span><br><span class="line">  mode: SessionMode,</span><br><span class="line">  timeoutMs = 30_000,</span><br><span class="line">  signal?: AbortSignal,</span><br><span class="line">) {</span><br><span class="line">  const conn = await pool.getConnection()</span><br><span class="line">  const threadId = conn.threadId</span><br><span class="line">  let destroyed = false</span><br><span class="line">  let inFlight = false</span><br><span class="line">  let killTask: Promise&lt;void&gt; | null = null</span><br><span class="line">  let rejectAbort = (_err: Error) =&gt; {}</span><br><span class="line">  const aborted = new Promise&lt;never&gt;((_, reject) =&gt; { rejectAbort = reject })</span><br><span class="line">  aborted.catch(() =&gt; {})</span><br><span class="line"></span><br><span class="line">  const destroy = () =&gt; { if (!destroyed) { destroyed = true; conn.destroy() } }</span><br><span class="line">  const triggerKill = () =&gt; (killTask ??= killServerQuery(connOpts, threadId))</span><br><span class="line">  const race = &lt;T&gt;(p: Promise&lt;T&gt;) =&gt; (signal ? (p.catch(() =&gt; {}), Promise.race([p, aborted])) : p)</span><br><span class="line"></span><br><span class="line">  const onAbort = () =&gt; {</span><br><span class="line">    destroy()</span><br><span class="line">    if (inFlight) void triggerKill()</span><br><span class="line">    rejectAbort(new Error('SQL request aborted'))</span><br><span class="line">  }</span><br><span class="line">  signal?.addEventListener('abort', onAbort, { once: true })</span><br><span class="line"></span><br><span class="line">  try {</span><br><span class="line">    // 只读/读写模式设置不做降级捕获，失败直接中止</span><br><span class="line">    await race(conn.query({</span><br><span class="line">      sql: mode === 'write' ? 'SET SESSION TRANSACTION READ WRITE' : 'SET SESSION TRANSACTION READ ONLY',</span><br><span class="line">      timeout: timeoutMs,</span><br><span class="line">    }))</span><br><span class="line">    await race(applyServerTimeout(pool, conn, timeoutMs))</span><br><span class="line"></span><br><span class="line">    inFlight = true</span><br><span class="line">    const [rows] = await race(conn.query({ sql, timeout: timeoutMs }))</span><br><span class="line">    inFlight = false</span><br><span class="line">    return rows</span><br><span class="line">  } catch (err: any) {</span><br><span class="line">    if (signal?.aborted) {</span><br><span class="line">      if (inFlight) await triggerKill()</span><br><span class="line">      throw new Error('Query cancelled')</span><br><span class="line">    }</span><br><span class="line">    // 只有客户端超时才销毁连接并补发 KILL QUERY；服务端 3024/1969 超时连接依然健康</span><br><span class="line">    if (err?.code === 'PROTOCOL_SEQUENCE_TIMEOUT') {</span><br><span class="line">      destroy()</span><br><span class="line">      if (inFlight) await triggerKill()</span><br><span class="line">    }</span><br><span class="line">    throw err</span><br><span class="line">  } finally {</span><br><span class="line">    signal?.removeEventListener('abort', onAbort)</span><br><span class="line">    // 绝不把处于 READ WRITE 状态的连接放回连接池</span><br><span class="line">    if (!destroyed &amp;&amp; mode === 'write') {</span><br><span class="line">      try {</span><br><span class="line">        await conn.query({ sql: 'SET SESSION TRANSACTION READ ONLY', timeout: timeoutMs })</span><br><span class="line">      } catch {</span><br><span class="line">        destroy()</span><br><span class="line">      }</span><br><span class="line">    }</span><br><span class="line">    if (!destroyed) conn.release()</span><br><span class="line">  }</span><br><span class="line">}</span><br></pre></td></tr></table></figure>
+<p>写前端的同学看 <code>race()</code> 和 <code>aborted</code> 那几行应该会觉得眼熟：因为 <code>mysql2</code> 调完 <code>destroy()</code> 后原来的 <code>conn.query()</code> Promise 可能一直悬着，必须自己挂一个独立的 <code>Promise.race</code> 把等待权抢回来，并把未处理的原 Promise rejection 吃掉，避免 Node 进程直接炸 unhandledRejection。</p>
+<h2 id="落地时踩过的几个工程坑"><a href="#落地时踩过的几个工程坑" class="headerlink" title="落地时踩过的几个工程坑"></a>落地时踩过的几个工程坑</h2>
+<h3 id="坑一连接池里的两颗雷KILL-QUERY-死锁与-READ-WRITE-状态泄漏"><a href="#坑一连接池里的两颗雷KILL-QUERY-死锁与-READ-WRITE-状态泄漏" class="headerlink" title="坑一：连接池里的两颗雷——KILL QUERY 死锁与 READ WRITE 状态泄漏"></a>坑一：连接池里的两颗雷——<code>KILL QUERY</code> 死锁与 <code>READ WRITE</code> 状态泄漏</h3>
+<p>写 <code>killServerQuery</code> 时，我第一反应是“反正手里已经有 <code>pool</code> 了，直接 <code>pool.getConnection()</code> 借一条连接发 <code>KILL QUERY</code> 不更省事吗？”</p>
+<p>差一点就埋了个线上死锁。翻一下数问工作台里 <a href="https://github.com/annoyc/deepseek-db-chat/blob/6ca6a74677da04465bdbef68de0a10a51a395cbf/src/server/database.ts#L30-L41" target="_blank" rel="noopener"><code>resolvePoolPolicy</code></a> 的配置就明白了：在 Serverless 演示库环境下，为了不打爆共享 MySQL 的连接数，连接池上限 <code>connectionLimit</code> 只有 <code>1</code>。如果这唯一的一条连接正卡在慢查询上，取消逻辑又去同一个池子里借连接发 <code>KILL QUERY</code>，池子会一直在队列里等自己释放，直接死锁。所以 <code>killServerQuery</code> 必须独立调 <code>mysql.createConnection()</code> 建一条带 2 秒 <code>connectTimeout</code> 和硬截止时间的短连接，而且发完立刻销毁；如果在 <code>createConnection()</code> 还在握手时 2 秒截止已经到了，等握手返回后也要凭 <code>timedOut</code> 标记马上关掉，防止孤儿连接泄漏。</p>
+<p>另一颗雷是连接池里的会话状态串台。MySQL 连接池复用的是同一个服务端会话，一旦某条连接为了跑白名单 <code>UPDATE</code> 切成了 <code>READ WRITE</code>，如果 <code>finally</code> 里忘了切回 <code>READ ONLY</code>，下一次拿到这条连接的查询就会带着写状态跑；更细的一层是，万一写完之后网络抖动导致还原 <code>SET SESSION TRANSACTION READ ONLY</code> 自己失败了呢？在 <a href="https://github.com/annoyc/deepseek-db-chat/blob/6ca6a74677da04465bdbef68de0a10a51a395cbf/src/server/database.ts#L594-L603" target="_blank" rel="noopener"><code>executeQuery</code></a> 里，只要还原失败就立刻调 <code>destroyConnection()</code> 丢弃连接，绝不放回池里。</p>
+<p>顺带还做了一个小权衡：系统内部查表结构、列信息的元数据查询走 <a href="https://github.com/annoyc/deepseek-db-chat/blob/6ca6a74677da04465bdbef68de0a10a51a395cbf/src/server/database.ts#L239-L277" target="_blank" rel="noopener"><code>queryWithTimeout</code></a>，同一条池化连接会把已设好的只读与超时状态缓存在 <code>connectionSessionStates</code>（<code>WeakMap</code>）里省掉往返，只要出过一次错就清空缓存重设；但凡跑的是模型生成的 SQL（包括 <code>executeQuery</code> 和 <a href="https://github.com/annoyc/deepseek-db-chat/blob/6ca6a74677da04465bdbef68de0a10a51a395cbf/src/server/database.ts#L1101-L1106" target="_blank" rel="noopener"><code>explainQuery</code></a>），一律传 <code>force: true</code> 每次重新下发会话护栏，不省这两毫秒。</p>
+<h3 id="坑二服务端超时别误伤连接MariaDB-1969-在-mysql2-里还没映射-code"><a href="#坑二服务端超时别误伤连接MariaDB-1969-在-mysql2-里还没映射-code" class="headerlink" title="坑二：服务端超时别误伤连接，MariaDB 1969 在 mysql2 里还没映射 code"></a>坑二：服务端超时别误伤连接，MariaDB 1969 在 mysql2 里还没映射 <code>code</code></h3>
+<p>同样是“超时报错”，客户端超时和服务端超时在连接生命周期上的处理刚好相反。</p>
+<p>如果是客户端先触发 <code>PROTOCOL_SEQUENCE_TIMEOUT</code>，服务端还在跑，连接必须销毁并补发 <code>KILL QUERY</code>。但如果是数据库自己先触发了 <code>ER_QUERY_TIMEOUT</code>（<code>3024</code>）或 MariaDB 的 <code>ER_STATEMENT_TIMEOUT</code>（<code>1969</code>），说明服务端已经把这条慢查询干净中止了，这是一个非致命错误，底层连接本身完全健康。这时候既不需要 <code>KILL QUERY</code>，也不该 <code>destroy()</code> 白白浪费下一次 TCP 和 TLS 握手，直接 <code>release()</code> 回池就行。</p>
+<p>把错误文案返给前端和模型时，我还撞上了一个文档里明晃晃写着的坑。MySQL2 官方 Timeouts 文档专门标了一句：MariaDB 的 <code>errno</code> <code>1969</code> 在 <code>mysql2</code> 里没有对应的 <code>code</code> 名称，必须按 <code>errno</code> 匹配（我翻了项目里的 <code>node_modules/mysql2/lib/constants/errors.js</code>，确实有 <code>3024</code> 和 <code>1792</code>，但根本没有 <code>1969</code>）。如果只写 <code>err.code === 'ER_STATEMENT_TIMEOUT'</code>，接上 MariaDB 时就会漏判成普通未知报错。所以在 <a href="https://github.com/annoyc/deepseek-db-chat/blob/6ca6a74677da04465bdbef68de0a10a51a395cbf/src/server/database-connection.ts#L89-L103" target="_blank" rel="noopener"><code>sqlExecutionError</code></a> 里（由 <a href="https://github.com/annoyc/deepseek-db-chat/blob/6ca6a74677da04465bdbef68de0a10a51a395cbf/src/server/functions/confirm-sql.ts#L56-L59" target="_blank" rel="noopener"><code>confirm-sql.ts</code></a> 统一收敛对外错误），我对 <code>code</code> 和数字 <code>errno</code>（<code>3024</code>、<code>1969</code>、<code>1792</code>）做了双匹配，明确告诉用户和模型到底是服务端超时中止、客户端断连尝试终止，还是被只读会话拦截。</p>
+<h3 id="坑三把护栏边界讲清楚别把它当银弹"><a href="#坑三把护栏边界讲清楚别把它当银弹" class="headerlink" title="坑三：把护栏边界讲清楚，别把它当银弹"></a>坑三：把护栏边界讲清楚，别把它当银弹</h3>
+<p>这套会话层护栏补上了驱动层和 AST 之间的断档，但它替不了全部防线。</p>
+<p>比如 MySQL 的 <code>max_execution_time</code> 只管只读 <code>SELECT</code>，拦不住慢 <code>UPDATE</code> 或存储过程；MariaDB 官方文档也老实提醒过，<code>max_statement_time</code> 是靠执行线程在特定检查点轮询中止标志位，遇到长时间停在底层存储引擎里的操作还是会稍微超过设定值，不能单靠它防资源打满。同样，<code>SET SESSION TRANSACTION READ ONLY</code> 是防 AST 漏网的第二道墙，生产库依然应该给 Agent 配最小权限的只读数据库账号。</p>
+<p>为了防止以后重构连接池把这些细节改坏，我把只读设置失败默认拒绝、写后还原失败销毁连接、MariaDB 超时降级与缓存、<code>ER_QUERY_TIMEOUT</code> 保留健康连接、取消与客户端超时触发 <code>KILL QUERY</code> 以及错误文案映射，全写进了 <a href="https://github.com/annoyc/deepseek-db-chat/blob/6ca6a74677da04465bdbef68de0a10a51a395cbf/tests/security-database.test.ts#L187-L525" target="_blank" rel="noopener"><code>tests/security-database.test.ts</code></a> 的 12 条离线单测里。</p>
+<h2 id="小结"><a href="#小结" class="headerlink" title="小结"></a>小结</h2>
+<p>给数据库 Agent 做执行护栏，不能把 Node.js 驱动层的超时和断开当成数据库真的停了：</p>
+<ul>
+<li>在会话层用 fail-closed 的 <code>SET SESSION TRANSACTION READ ONLY</code> 兜住 AST 校验，放行白名单写入后必须在 <code>finally</code> 还原，还原失败直接销毁连接，绝不让 <code>READ WRITE</code> 会话流回连接池。</li>
+<li>优先靠服务端 <code>max_execution_time</code>（MariaDB 自动降级 <code>max_statement_time</code>）由数据库自己中止慢查询，服务端超时保持连接复用，同时在错误判断上同时匹配 <code>code</code> 和数字 <code>errno</code>（尤其是 MariaDB <code>1969</code>）。</li>
+<li>用户取消或客户端先超时时，用独立短连接补发 <code>KILL QUERY &lt;threadId&gt;</code> 避免低并发连接池死锁，并用 <code>Promise.race</code> 接管 <code>mysql2</code> <code>destroy()</code> 后可能悬空的 Promise。</li>
+</ul>
+<p>参考：</p>
+<ul>
+<li><a href="https://sidorares.github.io/node-mysql2/docs/documentation/timeouts" target="_blank" rel="noopener">Timeouts — MySQL2 Documentation</a></li>
+<li><a href="https://mariadb.com/docs/server/ha-and-performance/optimization-and-tuning/query-optimizations/aborting-statements" target="_blank" rel="noopener">Aborting Statements that Exceed a Certain Time to Execute — MariaDB Documentation</a></li>
+<li><a href="https://mariadb.com/docs/server/reference/sql-statements/administrative-sql-statements/set-commands/set-transaction" target="_blank" rel="noopener">SET TRANSACTION — MariaDB Documentation</a></li>
+<li><a href="https://mariadb.com/docs/server/reference/sql-statements/administrative-sql-statements/kill" target="_blank" rel="noopener">KILL — MariaDB Documentation</a></li>
+<li><a href="https://github.com/annoyc/deepseek-db-chat" target="_blank" rel="noopener">数问工作台 deepseek-db-chat</a></li>
+<li><a href="https://github.com/annoyc/deepseek-db-chat/blob/6ca6a74677da04465bdbef68de0a10a51a395cbf/src/server/database.ts#L66-L277" target="_blank" rel="noopener">src/server/database.ts（会话护栏、服务端超时降级与 KILL QUERY）</a></li>
+<li><a href="https://github.com/annoyc/deepseek-db-chat/blob/6ca6a74677da04465bdbef68de0a10a51a395cbf/src/server/database.ts#L480-L605" target="_blank" rel="noopener">src/server/database.ts（executeQuery 取消、超时与只读还原）</a></li>
+<li><a href="https://github.com/annoyc/deepseek-db-chat/blob/6ca6a74677da04465bdbef68de0a10a51a395cbf/src/server/database-connection.ts#L89-L118" target="_blank" rel="noopener">src/server/database-connection.ts（sqlExecutionError 错误码映射）</a></li>
+<li><a href="https://github.com/annoyc/deepseek-db-chat/blob/6ca6a74677da04465bdbef68de0a10a51a395cbf/src/server/functions/confirm-sql.ts#L42-L61" target="_blank" rel="noopener">src/server/functions/confirm-sql.ts</a></li>
+<li><a href="https://github.com/annoyc/deepseek-db-chat/blob/6ca6a74677da04465bdbef68de0a10a51a395cbf/tests/security-database.test.ts#L187-L525" target="_blank" rel="noopener">tests/security-database.test.ts</a></li>
+</ul>
+    </div>
+
+    <footer class="post-footer">
+        <div class="post-tags">
+          <a href="/agent/" rel="tag"># Agent</a>
+          <a href="/agent/" rel="tag"># 工具安全</a>
+          <a href="/agent/" rel="tag"># MySQL</a>
+          <a href="/agent/" rel="tag"># 数问工作台</a>
+        </div>
+        <div class="post-nav">
+          <div class="post-nav-next post-nav-item">
+              <a href="/2026/11/29/shell-gate-parsegap-direct-exec/" rel="next" title="Coding Agent 审批 Shell 命令，别检查完再原样丢给 bash -c">
+                <i class="fa fa-chevron-left"></i> Coding Agent 审批 Shell 命令，别检查完再原样丢给 bash -c
+              </a>
+          </div>
+          <span class="post-nav-divider"></span>
+          <div class="post-nav-prev post-nav-item">
+              
+          </div>
+        </div>
+    </footer>
+  </div>
+  
+  
+  
+  </article>
+
+
+
+    <div class="post-spread">
+      
+    </div>
+  </div>
+
+
+          </div>
+          
+
+
+          
+
+  
+
+
+
+        </div>
+        
+          
+  
+  <div class="sidebar-toggle">
+    <div class="sidebar-toggle-line-wrap">
+      <span class="sidebar-toggle-line sidebar-toggle-line-first"></span>
+      <span class="sidebar-toggle-line sidebar-toggle-line-middle"></span>
+      <span class="sidebar-toggle-line sidebar-toggle-line-last"></span>
+    </div>
+  </div>
+
+  <aside id="sidebar" class="sidebar">
+    
+    <div class="sidebar-inner">
+
+      
+
+      
+        <ul class="sidebar-nav motion-element">
+          <li class="sidebar-nav-toc sidebar-nav-active" data-target="post-toc-wrap">
+            文章目录
+          </li>
+          <li class="sidebar-nav-overview" data-target="site-overview-wrap">
+            站点概览
+          </li>
+        </ul>
+      
+
+      <section class="site-overview-wrap sidebar-panel">
+        <div class="site-overview">
+          <div class="site-author motion-element" itemprop="author" itemscope itemtype="http://schema.org/Person">
+            
+              <img class="site-author-image" itemprop="image"
+                src="https://cdn.jsdelivr.net/gh/yc2hang/cdn-assets/avatar/avatar.jpg"
+                alt="ycblue" />
+            
+              <p class="site-author-name" itemprop="name">ycblue</p>
+              <p class="site-description motion-element" itemprop="description">stay hungry, stay foolish</p>
+          </div>
+
+          <nav class="site-state motion-element">
+
+            
+              <div class="site-state-item site-state-posts">
+              
+                <a href="/archives/%7C%7Carchive">
+              
+                  <span class="site-state-item-count">30</span>
+                  <span class="site-state-item-name">日志</span>
+                </a>
+              </div>
+            
+
+            
+              
+              
+              <div class="site-state-item site-state-categories">
+                <a href="/categories/index.html">
+                  <span class="site-state-item-count">3</span>
+                  <span class="site-state-item-name">分类</span>
+                </a>
+              </div>
+            
+
+            
+              
+              
+              <div class="site-state-item site-state-tags">
+                <a href="/tags/index.html">
+                  <span class="site-state-item-count">14</span>
+                  <span class="site-state-item-name">标签</span>
+                </a>
+              </div>
+            
+
+          </nav>
+
+          
+
+          
+            <div class="links-of-author motion-element">
+                
+                  <span class="links-of-author-item">
+                    <a href="https://github.com/yc2hang" target="_blank" title="GitHub">
+                      
+                        <i class="fa fa-fw fa-github"></i>GitHub</a>
+                  </span>
+                
+                  <span class="links-of-author-item">
+                    <a href="mailto:yc2hangycz@gmail.com" target="_blank" title="E-Mail">
+                      
+                        <i class="fa fa-fw fa-envelope"></i>E-Mail</a>
+                  </span>
+                
+            </div>
+          
+
+          
+          
+
+          
+          
+
+          
+
+        </div>
+      </section>
+
+      
+      <!--noindex-->
+        <section class="post-toc-wrap motion-element sidebar-panel sidebar-panel-active">
+          <div class="post-toc">
+
+            
+              
+            
+
+            
+              <div class="post-toc-content"><ol class="nav"><li class="nav-item nav-level-2"><a class="nav-link" href="#把三道护栏下沉到-MySQL-会话层"><span class="nav-number">1.</span> <span class="nav-text">把三道护栏下沉到 MySQL 会话层</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#最小可运行骨架会话保护写模式还原与独立-KILL"><span class="nav-number">2.</span> <span class="nav-text">最小可运行骨架：会话保护、写模式还原与独立 KILL</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#落地时踩过的几个工程坑"><span class="nav-number">3.</span> <span class="nav-text">落地时踩过的几个工程坑</span></a><ol class="nav-child"><li class="nav-item nav-level-3"><a class="nav-link" href="#坑一连接池里的两颗雷KILL-QUERY-死锁与-READ-WRITE-状态泄漏"><span class="nav-number">3.1.</span> <span class="nav-text">坑一：连接池里的两颗雷——KILL QUERY 死锁与 READ WRITE 状态泄漏</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#坑二服务端超时别误伤连接MariaDB-1969-在-mysql2-里还没映射-code"><span class="nav-number">3.2.</span> <span class="nav-text">坑二：服务端超时别误伤连接，MariaDB 1969 在 mysql2 里还没映射 code</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#坑三把护栏边界讲清楚别把它当银弹"><span class="nav-number">3.3.</span> <span class="nav-text">坑三：把护栏边界讲清楚，别把它当银弹</span></a></li></ol></li><li class="nav-item nav-level-2"><a class="nav-link" href="#小结"><span class="nav-number">4.</span> <span class="nav-text">小结</span></a></li></ol></div>
+            
+
+          </div>
+        </section>
+      <!--/noindex-->
+      
+
+      
+
+    </div>
+  </aside>
+
+
+        
+      </div>
+    </main>
+
+    <footer id="footer" class="footer">
+      <div class="footer-inner">
+        <div class="copyright">&copy; <span itemprop="copyrightYear">2025</span>
+  <span class="with-love">
+    <i class="fa fa-heart"></i>
+  </span>
+  <span class="author" itemprop="copyrightHolder">ycblue</span>
+
+  
+</div>
+
+
+  <div class="powered-by">由 <a class="theme-link" target="_blank" href="https://hexo.io">Hexo</a> 强力驱动</div>
+
+
+
+  <span class="post-meta-divider">|</span>
+
+
+
+  <div class="theme-info">主题 &mdash; <a class="theme-link" target="_blank" href="https://github.com/iissnan/hexo-theme-next">NexT.Mist</a> v5.1.4</div>
+
+
+
+
+        
+
+
+
+
+
+
+
+        
+      </div>
+    </footer>
+
+    
+      <div class="back-to-top">
+        <i class="fa fa-arrow-up"></i>
+        
+      </div>
+    
+
+    
+
+  </div>
+
+  
+
+<script type="text/javascript">
+  if (Object.prototype.toString.call(window.Promise) !== '[object Function]') {
+    window.Promise = null;
+  }
+</script>
+
+
+
+
+
+
+
+
+
+  
+
+
+  
+
+
+
+
+
+
+
+
+
+
+
+  
+  
+    <script type="text/javascript" src="/lib/jquery/index.js?v=2.1.3"></script>
+  
+
+  
+  
+    <script type="text/javascript" src="/lib/fastclick/lib/fastclick.min.js?v=1.0.6"></script>
+  
+
+  
+  
+    <script type="text/javascript" src="/lib/jquery_lazyload/jquery.lazyload.js?v=1.9.7"></script>
+  
+
+  
+  
+    <script type="text/javascript" src="/lib/velocity/velocity.min.js?v=1.2.1"></script>
+  
+
+  
+  
+    <script type="text/javascript" src="/lib/velocity/velocity.ui.min.js?v=1.2.1"></script>
+  
+
+  
+  
+    <script type="text/javascript" src="/lib/fancybox/source/jquery.fancybox.pack.js?v=2.1.5"></script>
+  
+
+  
+  
+    <script type="text/javascript" src="/lib/canvas-nest/canvas-nest.min.js"></script>
+  
+
+
+  
+
+
+  <script type="text/javascript" src="/js/src/utils.js?v=5.1.4"></script>
+
+  <script type="text/javascript" src="/js/src/motion.js?v=5.1.4"></script>
+
+
+
+  
+  
+
+  
+  <script type="text/javascript" src="/js/src/scrollspy.js?v=5.1.4"></script>
+<script type="text/javascript" src="/js/src/post-details.js?v=5.1.4"></script>
+
+
+
+  
+
+
+  <script type="text/javascript" src="/js/src/bootstrap.js?v=5.1.4"></script>
+
+
+
+  
+
+
+  
+
+
+
+
+	
+
+
+
+
+
+  
+
+
+
+
+
+  
+
+
+
+
+
+
+
+
+
+
+
+
+  
+
+  <script type="text/javascript">
+    // Popup Window;
+    var isfetched = false;
+    var isXml = true;
+    // Search DB path;
+    var search_path = "search.xml";
+    if (search_path.length === 0) {
+      search_path = "search.xml";
+    } else if (/json$/i.test(search_path)) {
+      isXml = false;
+    }
+    var path = "/" + search_path;
+    // monitor main search box;
+
+    var onPopupClose = function (e) {
+      $('.popup').hide();
+      $('#local-search-input').val('');
+      $('.search-result-list').remove();
+      $('#no-result').remove();
+      $(".local-search-pop-overlay").remove();
+      $('body').css('overflow', '');
+    }
+
+    function proceedsearch() {
+      $("body")
+        .append('<div class="search-popup-overlay local-search-pop-overlay"></div>')
+        .css('overflow', 'hidden');
+      $('.search-popup-overlay').click(onPopupClose);
+      $('.popup').toggle();
+      var $localSearchInput = $('#local-search-input');
+      $localSearchInput.attr("autocapitalize", "none");
+      $localSearchInput.attr("autocorrect", "off");
+      $localSearchInput.focus();
+    }
+
+    // search function;
+    var searchFunc = function(path, search_id, content_id) {
+      'use strict';
+
+      // start loading animation
+      $("body")
+        .append('<div class="search-popup-overlay local-search-pop-overlay">' +
+          '<div id="search-loading-icon">' +
+          '<i class="fa fa-spinner fa-pulse fa-5x fa-fw"></i>' +
+          '</div>' +
+          '</div>')
+        .css('overflow', 'hidden');
+      $("#search-loading-icon").css('margin', '20% auto 0 auto').css('text-align', 'center');
+
+      $.ajax({
+        url: path,
+        dataType: isXml ? "xml" : "json",
+        async: true,
+        success: function(res) {
+          // get the contents from search data
+          isfetched = true;
+          $('.popup').detach().appendTo('.header-inner');
+          var datas = isXml ? $("entry", res).map(function() {
+            return {
+              title: $("title", this).text(),
+              content: $("content",this).text(),
+              url: $("url" , this).text()
+            };
+          }).get() : res;
+          var input = document.getElementById(search_id);
+          var resultContent = document.getElementById(content_id);
+          var inputEventFunction = function() {
+            var searchText = input.value.trim().toLowerCase();
+            var keywords = searchText.split(/[\s\-]+/);
+            if (keywords.length > 1) {
+              keywords.push(searchText);
+            }
+            var resultItems = [];
+            if (searchText.length > 0) {
+              // perform local searching
+              datas.forEach(function(data) {
+                var isMatch = false;
+                var hitCount = 0;
+                var searchTextCount = 0;
+                var title = data.title.trim();
+                var titleInLowerCase = title.toLowerCase();
+                var content = data.content.trim().replace(/<[^>]+>/g,"");
+                var contentInLowerCase = content.toLowerCase();
+                var articleUrl = decodeURIComponent(data.url);
+                var indexOfTitle = [];
+                var indexOfContent = [];
+                // only match articles with not empty titles
+                if(title != '') {
+                  keywords.forEach(function(keyword) {
+                    function getIndexByWord(word, text, caseSensitive) {
+                      var wordLen = word.length;
+                      if (wordLen === 0) {
+                        return [];
+                      }
+                      var startPosition = 0, position = [], index = [];
+                      if (!caseSensitive) {
+                        text = text.toLowerCase();
+                        word = word.toLowerCase();
+                      }
+                      while ((position = text.indexOf(word, startPosition)) > -1) {
+                        index.push({position: position, word: word});
+                        startPosition = position + wordLen;
+                      }
+                      return index;
+                    }
+
+                    indexOfTitle = indexOfTitle.concat(getIndexByWord(keyword, titleInLowerCase, false));
+                    indexOfContent = indexOfContent.concat(getIndexByWord(keyword, contentInLowerCase, false));
+                  });
+                  if (indexOfTitle.length > 0 || indexOfContent.length > 0) {
+                    isMatch = true;
+                    hitCount = indexOfTitle.length + indexOfContent.length;
+                  }
+                }
+
+                // show search results
+
+                if (isMatch) {
+                  // sort index by position of keyword
+
+                  [indexOfTitle, indexOfContent].forEach(function (index) {
+                    index.sort(function (itemLeft, itemRight) {
+                      if (itemRight.position !== itemLeft.position) {
+                        return itemRight.position - itemLeft.position;
+                      } else {
+                        return itemLeft.word.length - itemRight.word.length;
+                      }
+                    });
+                  });
+
+                  // merge hits into slices
+
+                  function mergeIntoSlice(text, start, end, index) {
+                    var item = index[index.length - 1];
+                    var position = item.position;
+                    var word = item.word;
+                    var hits = [];
+                    var searchTextCountInSlice = 0;
+                    while (position + word.length <= end && index.length != 0) {
+                      if (word === searchText) {
+                        searchTextCountInSlice++;
+                      }
+                      hits.push({position: position, length: word.length});
+                      var wordEnd = position + word.length;
+
+                      // move to next position of hit
+
+                      index.pop();
+                      while (index.length != 0) {
+                        item = index[index.length - 1];
+                        position = item.position;
+                        word = item.word;
+                        if (wordEnd > position) {
+                          index.pop();
+                        } else {
+                          break;
+                        }
+                      }
+                    }
+                    searchTextCount += searchTextCountInSlice;
+                    return {
+                      hits: hits,
+                      start: start,
+                      end: end,
+                      searchTextCount: searchTextCountInSlice
+                    };
+                  }
+
+                  var slicesOfTitle = [];
+                  if (indexOfTitle.length != 0) {
+                    slicesOfTitle.push(mergeIntoSlice(title, 0, title.length, indexOfTitle));
+                  }
+
+                  var slicesOfContent = [];
+                  while (indexOfContent.length != 0) {
+                    var item = indexOfContent[indexOfContent.length - 1];
+                    var position = item.position;
+                    var word = item.word;
+                    // cut out 100 characters
+                    var start = position - 20;
+                    var end = position + 80;
+                    if(start < 0){
+                      start = 0;
+                    }
+                    if (end < position + word.length) {
+                      end = position + word.length;
+                    }
+                    if(end > content.length){
+                      end = content.length;
+                    }
+                    slicesOfContent.push(mergeIntoSlice(content, start, end, indexOfContent));
+                  }
+
+                  // sort slices in content by search text's count and hits' count
+
+                  slicesOfContent.sort(function (sliceLeft, sliceRight) {
+                    if (sliceLeft.searchTextCount !== sliceRight.searchTextCount) {
+                      return sliceRight.searchTextCount - sliceLeft.searchTextCount;
+                    } else if (sliceLeft.hits.length !== sliceRight.hits.length) {
+                      return sliceRight.hits.length - sliceLeft.hits.length;
+                    } else {
+                      return sliceLeft.start - sliceRight.start;
+                    }
+                  });
+
+                  // select top N slices in content
+
+                  var upperBound = parseInt('1');
+                  if (upperBound >= 0) {
+                    slicesOfContent = slicesOfContent.slice(0, upperBound);
+                  }
+
+                  // highlight title and content
+
+                  function highlightKeyword(text, slice) {
+                    var result = '';
+                    var prevEnd = slice.start;
+                    slice.hits.forEach(function (hit) {
+                      result += text.substring(prevEnd, hit.position);
+                      var end = hit.position + hit.length;
+                      result += '<b class="search-keyword">' + text.substring(hit.position, end) + '</b>';
+                      prevEnd = end;
+                    });
+                    result += text.substring(prevEnd, slice.end);
+                    return result;
+                  }
+
+                  var resultItem = '';
+
+                  if (slicesOfTitle.length != 0) {
+                    resultItem += "<li><a href='" + articleUrl + "' class='search-result-title'>" + highlightKeyword(title, slicesOfTitle[0]) + "</a>";
+                  } else {
+                    resultItem += "<li><a href='" + articleUrl + "' class='search-result-title'>" + title + "</a>";
+                  }
+
+                  slicesOfContent.forEach(function (slice) {
+                    resultItem += "<a href='" + articleUrl + "'>" +
+                      "<p class=\"search-result\">" + highlightKeyword(content, slice) +
+                      "...</p>" + "</a>";
+                  });
+
+                  resultItem += "</li>";
+                  resultItems.push({
+                    item: resultItem,
+                    searchTextCount: searchTextCount,
+                    hitCount: hitCount,
+                    id: resultItems.length
+                  });
+                }
+              })
+            };
+            if (keywords.length === 1 && keywords[0] === "") {
+              resultContent.innerHTML = '<div id="no-result"><i class="fa fa-search fa-5x" /></div>'
+            } else if (resultItems.length === 0) {
+              resultContent.innerHTML = '<div id="no-result"><i class="fa fa-frown-o fa-5x" /></div>'
+            } else {
+              resultItems.sort(function (resultLeft, resultRight) {
+                if (resultLeft.searchTextCount !== resultRight.searchTextCount) {
+                  return resultRight.searchTextCount - resultLeft.searchTextCount;
+                } else if (resultLeft.hitCount !== resultRight.hitCount) {
+                  return resultRight.hitCount - resultLeft.hitCount;
+                } else {
+                  return resultRight.id - resultLeft.id;
+                }
+              });
+              var searchResultList = '<ul class=\"search-result-list\">';
+              resultItems.forEach(function (result) {
+                searchResultList += result.item;
+              })
+              searchResultList += "</ul>";
+              resultContent.innerHTML = searchResultList;
+            }
+          }
+
+          if ('auto' === 'auto') {
+            input.addEventListener('input', inputEventFunction);
+          } else {
+            $('.search-icon').click(inputEventFunction);
+            input.addEventListener('keypress', function (event) {
+              if (event.keyCode === 13) {
+                inputEventFunction();
+              }
+            });
+          }
+
+          // remove loading animation
+          $(".local-search-pop-overlay").remove();
+          $('body').css('overflow', '');
+
+          proceedsearch();
+        }
+      });
+    }
+
+    // handle and trigger popup window;
+    $('.popup-trigger').click(function(e) {
+      e.stopPropagation();
+      if (isfetched === false) {
+        searchFunc(path, 'local-search-input', 'local-search-result');
+      } else {
+        proceedsearch();
+      };
+    });
+
+    $('.popup-btn-close').click(onPopupClose);
+    $('.popup').click(function(e){
+      e.stopPropagation();
+    });
+    $(document).on('keyup', function (event) {
+      var shouldDismissSearchPopup = event.which === 27 &&
+        $('.search-popup').is(':visible');
+      if (shouldDismissSearchPopup) {
+        onPopupClose();
+      }
+    });
+  </script>
+
+
+
+
+
+  
+
+  
+
+  
+
+  
+  
+
+  
+
+  
+
+  
+
+</body>
+</html>

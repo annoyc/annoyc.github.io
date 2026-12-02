@@ -1,5 +1,17 @@
 [
   {
+    "title": "数据库 Agent 别只靠 AST 和客户端超时：会话只读、服务端超时与 KILL QUERY",
+    "date": "2026-12-02",
+    "url": "/2026/12/02/mysql-session-guardrails-timeout-kill-query/",
+    "tags": [
+      "Agent",
+      "工具安全",
+      "MySQL",
+      "数问工作台"
+    ],
+    "file": "2026-12-02-mysql-session-guardrails-timeout-kill-query.md"
+  },
+  {
     "title": "Coding Agent 审批 Shell 命令，别检查完再原样丢给 bash -c",
     "date": "2026-11-29",
     "url": "/2026/11/29/shell-gate-parsegap-direct-exec/",
