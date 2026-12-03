@@ -1,5 +1,16 @@
 [
   {
+    "title": "Agent Harness 别替前沿模型把事全定死：一个 Shell、自编辑历史与一行仪表盘",
+    "date": "2026-12-03",
+    "url": "/2026/12/03/agent-harness-bitter-lesson-freehand/",
+    "tags": [
+      "Agent",
+      "Agent Harness",
+      "架构设计"
+    ],
+    "file": "2026-12-03-agent-harness-bitter-lesson-freehand.md"
+  },
+  {
     "title": "数据库 Agent 别只靠 AST 和客户端超时：会话只读、服务端超时与 KILL QUERY",
     "date": "2026-12-02",
     "url": "/2026/12/02/mysql-session-guardrails-timeout-kill-query/",
