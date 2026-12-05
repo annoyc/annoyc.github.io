@@ -1,5 +1,16 @@
 [
   {
+    "title": "运行中的 Agent 跑偏了，别只会点停止重来：中途纠偏（steer）与排队跟进（queue）",
+    "date": "2026-12-05",
+    "url": "/2026/12/05/steering-running-agent-steer-vs-queue/",
+    "tags": [
+      "Agent",
+      "Agent Loop",
+      "交互设计"
+    ],
+    "file": "2026-12-05-steering-running-agent-steer-vs-queue.md"
+  },
+  {
     "title": "Agent Harness 别替前沿模型把事全定死：一个 Shell、自编辑历史与一行仪表盘",
     "date": "2026-12-03",
     "url": "/2026/12/03/agent-harness-bitter-lesson-freehand/",

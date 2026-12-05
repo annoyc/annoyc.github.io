@@ -1,0 +1,1071 @@
+<!DOCTYPE html>
+
+
+
+  
+
+
+<html class="theme-next mist use-motion" lang="zh-Hans">
+<head>
+  <meta charset="UTF-8"/>
+<meta http-equiv="X-UA-Compatible" content="IE=edge" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1"/>
+<meta name="theme-color" content="#222">
+
+
+
+
+
+
+
+
+
+<meta http-equiv="Cache-Control" content="no-transform" />
+<meta http-equiv="Cache-Control" content="no-siteapp" />
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  
+  
+  <link href="/lib/fancybox/source/jquery.fancybox.css?v=2.1.5" rel="stylesheet" type="text/css" />
+
+
+
+
+
+
+
+<link href="/lib/font-awesome/css/font-awesome.min.css?v=4.6.2" rel="stylesheet" type="text/css" />
+
+<link href="/css/main.css?v=5.1.4" rel="stylesheet" type="text/css" />
+
+
+  <link rel="apple-touch-icon" sizes="180x180" href="/images/apple-touch-icon-next.png?v=5.1.4">
+
+
+  <link rel="icon" type="image/png" sizes="32x32" href="/images/favicon-32x32-next.png?v=5.1.4">
+
+
+  <link rel="icon" type="image/png" sizes="16x16" href="/images/favicon-16x16-next.png?v=5.1.4">
+
+
+  <link rel="mask-icon" href="/images/logo.svg?v=5.1.4" color="#222">
+
+
+
+
+
+  <meta name="keywords" content="Agent,Agent Loop,交互设计," />
+
+
+
+
+
+
+
+
+
+
+<meta name="description" content="写多步工具调用的 Agent，以前看到模型走偏，用户只能干等整轮结束或者点停止重来。结合 Vercel AI SDK 7.1（12 月 3 日发布）的 experimental_createSteering() 源码与 OpenAI Codex App Server 的 turn/steer 协议，拆解为什么中途输入必须拆成 steer 与 queue 两条通道、两阶段回执怎么防竞态谎报，以及落地时必须避开的三个工程坑。">
+<meta property="og:type" content="article">
+<meta property="og:title" content="运行中的 Agent 跑偏了，别只会点停止重来：中途纠偏（steer）与排队跟进（queue）">
+<meta property="og:url" content="http://yc-sky.top/2026/12/05/steering-running-agent-steer-vs-queue/index.html">
+<meta property="og:site_name" content="Yc的博客">
+<meta property="og:description" content="写多步工具调用的 Agent，以前看到模型走偏，用户只能干等整轮结束或者点停止重来。结合 Vercel AI SDK 7.1（12 月 3 日发布）的 experimental_createSteering() 源码与 OpenAI Codex App Server 的 turn/steer 协议，拆解为什么中途输入必须拆成 steer 与 queue 两条通道、两阶段回执怎么防竞态谎报，以及落地时必须避开的三个工程坑。">
+<meta property="article:published_time" content="2026-12-05T08:00:00.000Z">
+<meta property="article:modified_time" content="2026-12-05T08:00:00.000Z">
+<meta property="article:author" content="ycblue">
+<meta property="article:tag" content="Agent">
+<meta property="article:tag" content="Agent Loop">
+<meta property="article:tag" content="交互设计">
+<meta name="twitter:card" content="summary">
+
+
+
+<script type="text/javascript" id="hexo.configurations">
+  var NexT = window.NexT || {};
+  var CONFIG = {
+    root: '/',
+    scheme: 'Mist',
+    version: '5.1.4',
+    sidebar: {"position":"left","display":"hide","offset":12,"b2t":false,"scrollpercent":false,"onmobile":false},
+    fancybox: true,
+    tabs: true,
+    motion: {"enable":true,"async":false,"transition":{"post_block":"fadeIn","post_header":"slideDownIn","post_body":"slideDownIn","coll_header":"slideLeftIn","sidebar":"slideUpIn"}},
+    duoshuo: {
+      userId: '0',
+      author: '博主'
+    },
+    algolia: {
+      applicationID: '',
+      apiKey: '',
+      indexName: '',
+      hits: {"per_page":10},
+      labels: {"input_placeholder":"Search for Posts","hits_empty":"We didn't find any results for the search: ${query}","hits_stats":"${hits} results found in ${time} ms"}
+    }
+  };
+</script>
+
+
+
+  <link rel="canonical" href="http://yc-sky.top/2026/12/05/steering-running-agent-steer-vs-queue/"/>
+
+
+
+
+
+  <title>运行中的 Agent 跑偏了，别只会点停止重来：中途纠偏（steer）与排队跟进（queue） | Yc的博客</title>
+  
+
+
+
+
+
+
+
+
+<meta name="generator" content="Hexo 4.2.0"></head>
+
+<body itemscope itemtype="http://schema.org/WebPage" lang="zh-Hans">
+
+  
+  
+    
+  
+
+  <div class="container sidebar-position-left page-post-detail">
+    <div class="headband"></div>
+
+    <header id="header" class="header" itemscope itemtype="http://schema.org/WPHeader">
+      <div class="header-inner"><div class="site-brand-wrapper">
+  <div class="site-meta ">
+    
+
+    <div class="custom-logo-site-title">
+      <a href="/"  class="brand" rel="start">
+        <span class="logo-line-before"><i></i></span>
+        <span class="site-title">Yc的博客</span>
+        <span class="logo-line-after"><i></i></span>
+      </a>
+    </div>
+      
+        <p class="site-subtitle"></p>
+      
+  </div>
+
+  <div class="site-nav-toggle">
+    <button>
+      <span class="btn-bar"></span>
+      <span class="btn-bar"></span>
+      <span class="btn-bar"></span>
+    </button>
+  </div>
+</div>
+
+<nav class="site-nav">
+  
+
+  
+    <ul id="menu" class="menu">
+      
+        
+        <li class="menu-item menu-item-home">
+          <a href="/" rel="section">
+            
+              <i class="menu-item-icon fa fa-fw fa-home"></i> <br />
+            
+            首页
+          </a>
+        </li>
+      
+        
+        <li class="menu-item menu-item-agent">
+          <a href="/agent/" rel="section">
+              <i class="menu-item-icon fa fa-fw fa-lightbulb-o"></i> <br />
+            Agent
+          </a>
+        </li>
+        <li class="menu-item menu-item-tags">
+          <a href="/tags/" rel="section">
+            
+              <i class="menu-item-icon fa fa-fw fa-tags"></i> <br />
+            
+            标签
+          </a>
+        </li>
+      
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives/" rel="section">
+            
+              <i class="menu-item-icon fa fa-fw fa-archive"></i> <br />
+            
+            归档
+          </a>
+        </li>
+      
+
+      
+        <li class="menu-item menu-item-search">
+          
+            <a href="javascript:;" class="popup-trigger">
+          
+            
+              <i class="menu-item-icon fa fa-search fa-fw"></i> <br />
+            
+            搜索
+          </a>
+        </li>
+      
+    </ul>
+  
+
+  
+    <div class="site-search">
+      
+  <div class="popup search-popup local-search-popup">
+  <div class="local-search-header clearfix">
+    <span class="search-icon">
+      <i class="fa fa-search"></i>
+    </span>
+    <span class="popup-btn-close">
+      <i class="fa fa-times-circle"></i>
+    </span>
+    <div class="local-search-input-wrapper">
+      <input autocomplete="off"
+             placeholder="搜索..." spellcheck="false"
+             type="text" id="local-search-input">
+    </div>
+  </div>
+  <div id="local-search-result"></div>
+</div>
+
+
+
+    </div>
+  
+</nav>
+
+
+
+ </div>
+    </header>
+
+    <main id="main" class="main">
+      <div class="main-inner">
+        <div class="content-wrap">
+          <div id="content" class="content">
+            
+
+  <div id="posts" class="posts-expand">
+    
+
+  
+
+  
+  
+  
+
+  <article class="post post-type-normal" itemscope itemtype="http://schema.org/Article">
+  
+  
+  
+  <div class="post-block">
+    <link itemprop="mainEntityOfPage" href="http://yc-sky.top/2026/12/05/steering-running-agent-steer-vs-queue/">
+
+    <span hidden itemprop="author" itemscope itemtype="http://schema.org/Person">
+      <meta itemprop="name" content="ycblue">
+      <meta itemprop="description" content="">
+      <meta itemprop="image" content="https://cdn.jsdelivr.net/gh/yc2hang/cdn-assets/avatar/avatar.jpg">
+    </span>
+
+    <span hidden itemprop="publisher" itemscope itemtype="http://schema.org/Organization">
+      <meta itemprop="name" content="Yc的博客">
+    </span>
+
+    
+      <header class="post-header">
+
+        
+        
+          <h1 class="post-title" itemprop="name headline">运行中的 Agent 跑偏了，别只会点停止重来：中途纠偏（steer）与排队跟进（queue）</h1>
+        
+      </header>
+    
+
+    
+    
+    
+    <div class="post-body" itemprop="articleBody">
+<p>做带多步工具调用的 Agent 聊天框，我最早沿用的是传统问答页面的习惯：消息一发出去，输入框变灰禁用，送信按钮换成红色的“停止”，点一下就调 <code>AbortController.abort()</code>。</p>
+<a id="more"></a>
+<p>一两秒出结果的纯文本对话这么干没毛病，可换成要跑五六轮工具调用的 Agent，体验马上就拧巴了。比如用户问“查一下 Paris 的天气并排一份周末日程”，看流式输出发现模型正拿着 <code>Paris, France</code> 查接口，用户突然想起自己要查的是得克萨斯州的 Paris。按老办法只有两条路：干等它查完天气、搜完景点、把整份巴黎攻略写完再重问，白烧一轮 token；或者点停止掐断请求，把半截上下文和工具状态全作废。</p>
+<p>写前端的同学对这种两难应该很熟：用户连点筛选条件或修改表单时，直接 <code>abort</code> 旧请求固然省事，可一旦后台已经发起了带副作用的动作，你只能等当前动作收口，再把新意图合并进下一步。</p>
+<p>12 月 3 日，Vercel 发布了 AI SDK 7.1，正式把实验性的 <code>experimental_createSteering()</code> 做进了 <code>generateText</code>、<code>streamText</code> 和 <code>ToolLoopAgent</code>，同时在 Codex 适配器里接上了 OpenAI Codex App Server 的 <code>turn/steer</code> 协议。顺着文档把 <a href="https://github.com/vercel/ai/blob/768cd3ac4d4940cfe989a32d48dd3701d2ab835e/packages/ai/src/generate-text/steering.ts" target="_blank" rel="noopener"><code>packages/ai/src/generate-text/steering.ts</code></a> 和执行循环源码通读了一遍，我才意识到“往运行中的 Agent 里插一句话”远没有往 <code>messages</code> 数组里 <code>push</code> 一条那么简单。</p>
+<h2 id="中途插话至少要分清三件事"><a href="#中途插话至少要分清三件事" class="headerlink" title="中途插话至少要分清三件事"></a>中途插话至少要分清三件事</h2>
+<h3 id="第一把改当下和排后面拆成两条队列"><a href="#第一把改当下和排后面拆成两条队列" class="headerlink" title="第一，把“改当下”和“排后面”拆成两条队列"></a>第一，把“改当下”和“排后面”拆成两条队列</h3>
+<p>用户在 Agent 干活时打进来的话，其实混着两种完全不同的意图：一种是纠偏（“停，我说的是 Paris, Texas”），希望模型下一步立刻改方向；另一种是接力（“改完 auth 模块，顺手补单测”），希望它别分心，先把眼前这件干完再接着做下一件。</p>
+<p>在 AI SDK 7.1 的 <a href="https://github.com/vercel/ai/blob/768cd3ac4d4940cfe989a32d48dd3701d2ab835e/packages/ai/src/generate-text/steering.ts#L155-L266" target="_blank" rel="noopener"><code>DefaultSteering</code></a> 里，这两类意图被拆进了两支独立的队列：<code>pending</code> 对应 <code>steer()</code>，<code>queued</code> 对应 <code>queue()</code>。</p>
+<ul>
+<li><code>steer()</code> 的消息会在下一个 step 边界（本轮模型输出和所有已触发的工具执行完毕之后）立刻并入下一轮请求。哪怕模型本来已经给出最终答案准备停下来，只要 <code>pending</code> 里还有等待消息，循环就会多走一步把纠偏消化掉（前提是没有撞上 <code>stopWhen</code>）。</li>
+<li><code>queue()</code> 的消息平时按兵不动。翻一下 <a href="https://github.com/vercel/ai/blob/768cd3ac4d4940cfe989a32d48dd3701d2ab835e/packages/ai/src/generate-text/generate-text.ts#L1005-L1029" target="_blank" rel="noopener"><code>generate-text.ts</code></a> 的步进判断就能看清它的门槛：只有当前步没有工具调用、没有待定的延迟工具结果、而且回复没有因为 <code>length</code> 或 <code>content-filter</code> 被截断时，循环才会调用 <code>promoteQueuedMessage()</code>，从 <code>queued</code> 队头一次只提一条挪进 <code>pending</code>。如果当前同时存在等待中的 <code>steer()</code> 消息，永远先消化 <code>steer()</code>，排队消息继续等下一个正常收尾的任务边界。</li>
+</ul>
+<p>一次只提一条很关键。用户顺手连敲了“加单测”和“改 README”两条排队任务，如果一股脑全塞进下一轮，模型大概率会混着改甚至漏掉一半；按任务边界逐条放行，每条都能走完自己的工具循环。</p>
+<h3 id="第二入队不等于送达回执要走两阶段确认加幂等-ID"><a href="#第二入队不等于送达回执要走两阶段确认加幂等-ID" class="headerlink" title="第二，入队不等于送达，回执要走两阶段确认加幂等 ID"></a>第二，入队不等于送达，回执要走两阶段确认加幂等 ID</h3>
+<p>我一开始直觉觉得，前端 POST 一条纠偏过来，后端 <code>pending.push(msg)</code> 成功就该直接返回 <code>{ ok: true }</code>。真放到并发场景里，这套写法立刻谎报军情：请求落到服务端的那一毫秒，循环可能刚好结束、刚好触发 <code>maxSteps</code> 上限、刚好停下来等人工审批工具，或者下游的 <code>prepareStep</code> 钩子把历史裁了一刀顺手把这条消息删掉了。</p>
+<p><code>DefaultSteering</code> 给出的做法很严谨：<code>steer()</code> 和 <code>queue()</code> 返回的 Promise 永不 reject，等真正有定论时统一 resolve 成带判别联合的 <code>SteeringOutcome</code>（<code>delivered</code> 或 <code>not-delivered</code>）。消息从入队到确认经过两段状态流转：</p>
+<ol>
+<li>步进开始时循环调 <code>takeMessages()</code>，把 <code>pending</code> 移入 <code>taken</code> 并拼到候选消息末尾。</li>
+<li>等 <code>prepareStep</code> 跑完、真正确定要发给模型的 <code>sentMessages</code> 之后，再调 <code>resolveTakenMessages()</code> 用 <code>isSent()</code> 核对这条消息还在不在里面（连引用对比加忽略 <code>providerOptions</code> 的内容归一化都做了）。还在，才 resolve 为 <code>{ type: 'delivered', id, message, stepNumber }</code>；被 <code>prepareStep</code> 裁掉了，就老实回传 <code>removed-by-prepare-step</code>。</li>
+</ol>
+<p>如果循环在消化之前因为别的理由结束，<code>end(reason)</code> 会把 <code>taken</code>、<code>pending</code>、<code>queued</code> 里剩下的全部结算成 <code>not-delivered</code>，并把 6 种原因分得明明白白：<code>finished</code>、<code>removed-by-prepare-step</code>、<code>stop-condition</code>、<code>waiting-for-tool-results</code>、<code>aborted</code>、<code>error</code>。同时它用 <code>outcomes</code> 这个 <code>Map&lt;string, Promise&lt;SteeringOutcome&gt;&gt;</code> 按调用方传入的 <code>id</code> 做幂等：前端网络抖动重试同一个 <code>id</code>，后端不会插两条重复消息，直接复用第一次那个回执 Promise。</p>
+<p>对比看 OpenAI Codex App Server 的 <a href="https://learn.chatgpt.com/docs/app-server" target="_blank" rel="noopener"><code>turn/steer</code></a> 协议，处理竞态的思路虽然落在了 RPC 层，但本质是同一道题。调用 <code>turn/steer</code> 必须带上 <code>expectedTurnId</code>（见 <a href="https://github.com/openai/codex/blob/3ce8141ab3590a1afb0e5845e2e1e90647f36910/codex-rs/app-server-protocol/schema/typescript/v2/TurnSteerParams.ts" target="_blank" rel="noopener"><code>TurnSteerParams.ts</code></a>），服务端严格校验它是否等于当前活跃 turn；如果那轮已经收尾或者换了新一轮，请求直接失败，绝不会把发给上一轮的纠偏错塞到下一轮里。协议同时明确禁止在 <code>turn/steer</code> 里修改 <code>model</code>、<code>cwd</code>、<code>sandboxPolicy</code> 或 <code>outputSchema</code> 这类 turn 级配置，并在 <a href="https://github.com/openai/codex/blob/3ce8141ab3590a1afb0e5845e2e1e90647f36910/codex-rs/app-server-protocol/schema/typescript/v2/NonSteerableTurnKind.ts" target="_blank" rel="noopener"><code>NonSteerableTurnKind.ts</code></a> 里把 <code>review</code> 和 <code>compact</code> 标成不可 steer，省得中途改口把代码审查或上下文压缩搅乱。</p>
+<h3 id="第三interrupt-true-只切还没开口的模型调用绝不砍运行中的工具"><a href="#第三interrupt-true-只切还没开口的模型调用绝不砍运行中的工具" class="headerlink" title="第三，interrupt: true 只切“还没开口的模型调用”，绝不砍运行中的工具"></a>第三，<code>interrupt: true</code> 只切“还没开口的模型调用”，绝不砍运行中的工具</h3>
+<p>默认情况下，<code>steer()</code> 会等当前这一步跑完再介入。如果模型正卡在长推理首字等待里，AI SDK 7.1 允许传 <code>steer(msg, { interrupt: true })</code>：立刻取消当前的模型 HTTP 请求，把新消息拼进去，在同一个 <code>stepNumber</code> 原地重发。</p>
+<p>但这个中断窗口关得非常克制。看 <a href="https://github.com/vercel/ai/blob/768cd3ac4d4940cfe989a32d48dd3701d2ab835e/packages/ai/src/generate-text/stream-text.ts#L3049-L3062" target="_blank" rel="noopener"><code>stream-text.ts</code></a> 里的条件，只要流里冒出任何有效输出 chunk（<code>text-delta</code>、<code>reasoning-delta</code>、<code>tool-input-delta</code>、<code>tool-call</code>、<code>file</code>、<code>reasoning-file</code>），或者哪怕刚收到 <code>tool-input-start</code>——源码注释特意解释了一句：<code>tool-input-start</code> 本身不算内容输出，但前端 UI 此时已经画出了待执行工具卡片——窗口就会立刻关闭，停止监听中断。从那一刻起，后面进来的 <code>interrupt: true</code> 会退化为普通 <code>steer()</code> 等下一个 step 边界。已经在执行的工具永远不被打断，避免把写文件、改库、调第三方接口这类带副作用的操作劈成一半。</p>
+<h2 id="最小可运行示例把双队列两阶段回执和克制中断串起来"><a href="#最小可运行示例把双队列两阶段回执和克制中断串起来" class="headerlink" title="最小可运行示例：把双队列、两阶段回执和克制中断串起来"></a>最小可运行示例：把双队列、两阶段回执和克制中断串起来</h2>
+<p>把上面这套状态机抽成一份零第三方依赖的 TypeScript 代码，大约 180 行，在 Node 22+ 里直接能跑。里面包含了 <code>steer</code> / <code>queue</code> 双队列、按 <code>id</code> 幂等、两阶段确认（含 <code>removed-by-prepare-step</code> 与 <code>stop-condition</code> 识别），以及带次数上限的首字前中断重发：</p>
+<figure class="highlight typescript"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br><span class="line">30</span><br><span class="line">31</span><br><span class="line">32</span><br><span class="line">33</span><br><span class="line">34</span><br><span class="line">35</span><br><span class="line">36</span><br><span class="line">37</span><br><span class="line">38</span><br><span class="line">39</span><br><span class="line">40</span><br><span class="line">41</span><br><span class="line">42</span><br><span class="line">43</span><br><span class="line">44</span><br><span class="line">45</span><br><span class="line">46</span><br><span class="line">47</span><br><span class="line">48</span><br><span class="line">49</span><br><span class="line">50</span><br><span class="line">51</span><br><span class="line">52</span><br><span class="line">53</span><br><span class="line">54</span><br><span class="line">55</span><br><span class="line">56</span><br><span class="line">57</span><br><span class="line">58</span><br><span class="line">59</span><br><span class="line">60</span><br><span class="line">61</span><br><span class="line">62</span><br><span class="line">63</span><br><span class="line">64</span><br><span class="line">65</span><br><span class="line">66</span><br><span class="line">67</span><br><span class="line">68</span><br><span class="line">69</span><br><span class="line">70</span><br><span class="line">71</span><br><span class="line">72</span><br><span class="line">73</span><br><span class="line">74</span><br><span class="line">75</span><br><span class="line">76</span><br><span class="line">77</span><br><span class="line">78</span><br><span class="line">79</span><br><span class="line">80</span><br><span class="line">81</span><br><span class="line">82</span><br><span class="line">83</span><br><span class="line">84</span><br><span class="line">85</span><br><span class="line">86</span><br><span class="line">87</span><br><span class="line">88</span><br><span class="line">89</span><br><span class="line">90</span><br><span class="line">91</span><br><span class="line">92</span><br><span class="line">93</span><br><span class="line">94</span><br><span class="line">95</span><br><span class="line">96</span><br><span class="line">97</span><br><span class="line">98</span><br><span class="line">99</span><br><span class="line">100</span><br><span class="line">101</span><br><span class="line">102</span><br><span class="line">103</span><br><span class="line">104</span><br><span class="line">105</span><br><span class="line">106</span><br><span class="line">107</span><br><span class="line">108</span><br><span class="line">109</span><br><span class="line">110</span><br><span class="line">111</span><br><span class="line">112</span><br><span class="line">113</span><br><span class="line">114</span><br><span class="line">115</span><br><span class="line">116</span><br><span class="line">117</span><br><span class="line">118</span><br><span class="line">119</span><br><span class="line">120</span><br><span class="line">121</span><br><span class="line">122</span><br><span class="line">123</span><br><span class="line">124</span><br><span class="line">125</span><br><span class="line">126</span><br><span class="line">127</span><br><span class="line">128</span><br><span class="line">129</span><br><span class="line">130</span><br><span class="line">131</span><br><span class="line">132</span><br><span class="line">133</span><br><span class="line">134</span><br><span class="line">135</span><br><span class="line">136</span><br><span class="line">137</span><br><span class="line">138</span><br><span class="line">139</span><br><span class="line">140</span><br><span class="line">141</span><br><span class="line">142</span><br><span class="line">143</span><br><span class="line">144</span><br><span class="line">145</span><br><span class="line">146</span><br><span class="line">147</span><br><span class="line">148</span><br><span class="line">149</span><br><span class="line">150</span><br><span class="line">151</span><br><span class="line">152</span><br><span class="line">153</span><br><span class="line">154</span><br><span class="line">155</span><br><span class="line">156</span><br><span class="line">157</span><br><span class="line">158</span><br><span class="line">159</span><br><span class="line">160</span><br><span class="line">161</span><br><span class="line">162</span><br><span class="line">163</span><br><span class="line">164</span><br><span class="line">165</span><br><span class="line">166</span><br><span class="line">167</span><br><span class="line">168</span><br><span class="line">169</span><br><span class="line">170</span><br><span class="line">171</span><br><span class="line">172</span><br><span class="line">173</span><br><span class="line">174</span><br><span class="line">175</span><br><span class="line">176</span><br><span class="line">177</span><br><span class="line">178</span><br><span class="line">179</span><br><span class="line">180</span><br><span class="line">181</span><br><span class="line">182</span><br><span class="line">183</span><br><span class="line">184</span><br><span class="line">185</span><br><span class="line">186</span><br><span class="line">187</span><br><span class="line">188</span><br><span class="line">189</span><br><span class="line">190</span><br><span class="line">191</span><br><span class="line">192</span><br><span class="line">193</span><br><span class="line">194</span><br><span class="line">195</span><br><span class="line">196</span><br><span class="line">197</span><br><span class="line">198</span><br><span class="line">199</span><br><span class="line">200</span><br><span class="line">201</span><br><span class="line">202</span><br><span class="line">203</span><br><span class="line">204</span><br><span class="line">205</span><br><span class="line">206</span><br><span class="line">207</span><br><span class="line">208</span><br><span class="line">209</span><br><span class="line">210</span><br><span class="line">211</span><br><span class="line">212</span><br><span class="line">213</span><br><span class="line">214</span><br><span class="line">215</span><br><span class="line">216</span><br><span class="line">217</span><br><span class="line">218</span><br><span class="line">219</span><br><span class="line">220</span><br><span class="line">221</span><br><span class="line">222</span><br><span class="line">223</span><br><span class="line">224</span><br><span class="line">225</span><br><span class="line">226</span><br><span class="line">227</span><br><span class="line">228</span><br><span class="line">229</span><br><span class="line">230</span><br></pre></td><td class="code"><pre><span class="line">export type NotDeliveredReason =</span><br><span class="line">  | 'finished'</span><br><span class="line">  | 'removed-by-prepare-step'</span><br><span class="line">  | 'stop-condition'</span><br><span class="line">  | 'aborted'</span><br><span class="line">  | 'error';</span><br><span class="line"></span><br><span class="line">export type SteeringOutcome =</span><br><span class="line">  | { type: 'delivered'; id: string; text: string; stepNumber: number }</span><br><span class="line">  | { type: 'not-delivered'; id: string; text: string; reason: NotDeliveredReason };</span><br><span class="line"></span><br><span class="line">export interface Message {</span><br><span class="line">  role: 'user' | 'assistant' | 'tool';</span><br><span class="line">  content: string;</span><br><span class="line">}</span><br><span class="line"></span><br><span class="line">interface PendingEntry {</span><br><span class="line">  id: string;</span><br><span class="line">  text: string;</span><br><span class="line">  message: Message;</span><br><span class="line">  resolve: (outcome: SteeringOutcome) =&gt; void;</span><br><span class="line">}</span><br><span class="line"></span><br><span class="line">export function createSteering() {</span><br><span class="line">  let state: 'idle' | 'running' | 'ended' = 'idle';</span><br><span class="line">  let endReason: NotDeliveredReason = 'finished';</span><br><span class="line">  let pending: PendingEntry[] = [];</span><br><span class="line">  let queued: PendingEntry[] = [];</span><br><span class="line">  let taken: PendingEntry[] = [];</span><br><span class="line">  let seq = 0;</span><br><span class="line">  let interruptRequested = false;</span><br><span class="line">  let onInterrupt: (() =&gt; void) | undefined;</span><br><span class="line">  const outcomes = new Map&lt;string, Promise&lt;SteeringOutcome&gt;&gt;();</span><br><span class="line"></span><br><span class="line">  function add(target: PendingEntry[], text: string, id?: string): Promise&lt;SteeringOutcome&gt; {</span><br><span class="line">    const msgId = id ?? `steer_${++seq}`;</span><br><span class="line">    const existing = outcomes.get(msgId);</span><br><span class="line">    if (existing) return existing;</span><br><span class="line"></span><br><span class="line">    const message: Message = { role: 'user', content: text };</span><br><span class="line">    const promise =</span><br><span class="line">      state === 'ended'</span><br><span class="line">        ? Promise.resolve&lt;SteeringOutcome&gt;({ type: 'not-delivered', id: msgId, text, reason: endReason })</span><br><span class="line">        : new Promise&lt;SteeringOutcome&gt;((resolve) =&gt; {</span><br><span class="line">            target.push({ id: msgId, text, message, resolve });</span><br><span class="line">          });</span><br><span class="line"></span><br><span class="line">    outcomes.set(msgId, promise);</span><br><span class="line">    return promise;</span><br><span class="line">  }</span><br><span class="line"></span><br><span class="line">  return {</span><br><span class="line">    steer(text: string, opts?: { id?: string; interrupt?: boolean }): Promise&lt;SteeringOutcome&gt; {</span><br><span class="line">      const isNew = opts?.id == null || !outcomes.has(opts.id);</span><br><span class="line">      const outcome = add(pending, text, opts?.id);</span><br><span class="line">      if (opts?.interrupt &amp;&amp; isNew &amp;&amp; state !== 'ended') {</span><br><span class="line">        if (onInterrupt) {</span><br><span class="line">          const fn = onInterrupt;</span><br><span class="line">          onInterrupt = undefined;</span><br><span class="line">          fn();</span><br><span class="line">        } else {</span><br><span class="line">          interruptRequested = true;</span><br><span class="line">        }</span><br><span class="line">      }</span><br><span class="line">      return outcome;</span><br><span class="line">    },</span><br><span class="line"></span><br><span class="line">    queue(text: string, opts?: { id?: string }): Promise&lt;SteeringOutcome&gt; {</span><br><span class="line">      return add(queued, text, opts?.id);</span><br><span class="line">    },</span><br><span class="line"></span><br><span class="line">    _startRun() {</span><br><span class="line">      if (state !== 'idle') throw new Error('Steering object can only be used once.');</span><br><span class="line">      state = 'running';</span><br><span class="line"></span><br><span class="line">      return {</span><br><span class="line">        hasPending: () =&gt; state === 'running' &amp;&amp; pending.length &gt; 0,</span><br><span class="line">        promoteOneQueued: () =&gt; {</span><br><span class="line">          if (state !== 'running' || queued.length === 0) return false;</span><br><span class="line">          pending.push(queued.shift()!);</span><br><span class="line">          return true;</span><br><span class="line">        },</span><br><span class="line">        takeMessages: () =&gt; {</span><br><span class="line">          if (state !== 'running') return [];</span><br><span class="line">          taken = [...taken, ...pending];</span><br><span class="line">          pending = [];</span><br><span class="line">          interruptRequested = false;</span><br><span class="line">          return taken.map((e) =&gt; e.message);</span><br><span class="line">        },</span><br><span class="line">        resolveTaken: (stepNumber: number, sentMessages: readonly Message[]) =&gt; {</span><br><span class="line">          const batch = taken;</span><br><span class="line">          taken = [];</span><br><span class="line">          const delivered: Message[] = [];</span><br><span class="line">          for (const entry of batch) {</span><br><span class="line">            const kept = sentMessages.some(</span><br><span class="line">              (m) =&gt; m === entry.message || (m.role === 'user' &amp;&amp; m.content === entry.text),</span><br><span class="line">            );</span><br><span class="line">            if (kept) {</span><br><span class="line">              delivered.push(entry.message);</span><br><span class="line">              entry.resolve({ type: 'delivered', id: entry.id, text: entry.text, stepNumber });</span><br><span class="line">            } else {</span><br><span class="line">              entry.resolve({</span><br><span class="line">                type: 'not-delivered',</span><br><span class="line">                id: entry.id,</span><br><span class="line">                text: entry.text,</span><br><span class="line">                reason: 'removed-by-prepare-step',</span><br><span class="line">              });</span><br><span class="line">            }</span><br><span class="line">          }</span><br><span class="line">          return delivered;</span><br><span class="line">        },</span><br><span class="line">        watchInterrupt: (cb: () =&gt; void) =&gt; {</span><br><span class="line">          if (state !== 'running') return () =&gt; {};</span><br><span class="line">          if (interruptRequested) {</span><br><span class="line">            interruptRequested = false;</span><br><span class="line">            cb();</span><br><span class="line">            return () =&gt; {};</span><br><span class="line">          }</span><br><span class="line">          onInterrupt = cb;</span><br><span class="line">          return () =&gt; {</span><br><span class="line">            if (onInterrupt === cb) onInterrupt = undefined;</span><br><span class="line">          };</span><br><span class="line">        },</span><br><span class="line">        end: (reason: NotDeliveredReason) =&gt; {</span><br><span class="line">          if (state !== 'running') return;</span><br><span class="line">          const rest = [...taken, ...pending, ...queued];</span><br><span class="line">          taken = [];</span><br><span class="line">          pending = [];</span><br><span class="line">          queued = [];</span><br><span class="line">          state = 'ended';</span><br><span class="line">          endReason = reason;</span><br><span class="line">          interruptRequested = false;</span><br><span class="line">          onInterrupt = undefined;</span><br><span class="line">          for (const entry of rest) {</span><br><span class="line">            entry.resolve({ type: 'not-delivered', id: entry.id, text: entry.text, reason });</span><br><span class="line">          }</span><br><span class="line">        },</span><br><span class="line">      };</span><br><span class="line">    },</span><br><span class="line">  };</span><br><span class="line">}</span><br><span class="line"></span><br><span class="line">export interface ModelStepResult {</span><br><span class="line">  text: string;</span><br><span class="line">  toolCall?: { name: string; args: string };</span><br><span class="line">  truncated?: boolean;</span><br><span class="line">}</span><br><span class="line"></span><br><span class="line">export async function runSteerableLoop(opts: {</span><br><span class="line">  prompt: string;</span><br><span class="line">  maxSteps: number;</span><br><span class="line">  maxInterruptsPerStep?: number;</span><br><span class="line">  steering?: ReturnType&lt;typeof createSteering&gt;;</span><br><span class="line">  prepareStep?: (messages: Message[], stepNumber: number) =&gt; Message[];</span><br><span class="line">  callModel: (</span><br><span class="line">    messages: Message[],</span><br><span class="line">    signal: AbortSignal,</span><br><span class="line">    markOutputStarted: () =&gt; void,</span><br><span class="line">  ) =&gt; Promise&lt;ModelStepResult&gt;;</span><br><span class="line">  runTool: (name: string, args: string) =&gt; Promise&lt;string&gt;;</span><br><span class="line">}) {</span><br><span class="line">  const run = opts.steering?._startRun();</span><br><span class="line">  const messages: Message[] = [{ role: 'user', content: opts.prompt }];</span><br><span class="line">  const stepLog: Array&lt;{ stepNumber: number; steeringMessages: Message[]; reply: string }&gt; = [];</span><br><span class="line">  let endReason: NotDeliveredReason = 'finished';</span><br><span class="line"></span><br><span class="line">  try {</span><br><span class="line">    for (let step = 0; step &lt; opts.maxSteps; step++) {</span><br><span class="line">      let baseMessages = [...messages, ...(run?.takeMessages() ?? [])];</span><br><span class="line">      const deliveredInStep: Message[] = [];</span><br><span class="line">      let interrupts = 0;</span><br><span class="line">      const maxInterrupts = opts.maxInterruptsPerStep ?? 2;</span><br><span class="line">      let modelRes: ModelStepResult;</span><br><span class="line"></span><br><span class="line">      // 首字前可响应 interrupt 原地重发，但达到上限后不再监听中断，退回下一步边界</span><br><span class="line">      while (true) {</span><br><span class="line">        const sent = opts.prepareStep ? opts.prepareStep([...baseMessages], step) : [...baseMessages];</span><br><span class="line">        if (run) deliveredInStep.push(...run.resolveTaken(step, sent));</span><br><span class="line"></span><br><span class="line">        const ac = new AbortController();</span><br><span class="line">        let outputStarted = false;</span><br><span class="line">        const stopWatch =</span><br><span class="line">          interrupts &lt; maxInterrupts</span><br><span class="line">            ? (run?.watchInterrupt(() =&gt; {</span><br><span class="line">                if (!outputStarted) ac.abort(new Error('STEER_INTERRUPT'));</span><br><span class="line">              }) ?? (() =&gt; {}))</span><br><span class="line">            : () =&gt; {};</span><br><span class="line"></span><br><span class="line">        try {</span><br><span class="line">          modelRes = await opts.callModel(sent, ac.signal, () =&gt; {</span><br><span class="line">            outputStarted = true;</span><br><span class="line">            stopWatch();</span><br><span class="line">          });</span><br><span class="line">          stopWatch();</span><br><span class="line">          break;</span><br><span class="line">        } catch (err) {</span><br><span class="line">          stopWatch();</span><br><span class="line">          if (ac.signal.aborted) {</span><br><span class="line">            interrupts++;</span><br><span class="line">            baseMessages = [...baseMessages, ...(run?.takeMessages() ?? [])];</span><br><span class="line">            continue;</span><br><span class="line">          }</span><br><span class="line">          throw err;</span><br><span class="line">        }</span><br><span class="line">      }</span><br><span class="line"></span><br><span class="line">      messages.push(...deliveredInStep, { role: 'assistant', content: modelRes.text });</span><br><span class="line">      stepLog.push({ stepNumber: step, steeringMessages: deliveredInStep, reply: modelRes.text });</span><br><span class="line"></span><br><span class="line">      // 已发起的工具绝不中途打断</span><br><span class="line">      if (modelRes.toolCall) {</span><br><span class="line">        const toolOutput = await opts.runTool(modelRes.toolCall.name, modelRes.toolCall.args);</span><br><span class="line">        messages.push({ role: 'tool', content: toolOutput });</span><br><span class="line">      } else {</span><br><span class="line">        const canPromoteQueue = !modelRes.truncated &amp;&amp; (run?.promoteOneQueued() ?? false);</span><br><span class="line">        if (!run?.hasPending() &amp;&amp; !canPromoteQueue) {</span><br><span class="line">          endReason = 'finished';</span><br><span class="line">          break;</span><br><span class="line">        }</span><br><span class="line">      }</span><br><span class="line"></span><br><span class="line">      if (step + 1 &gt;= opts.maxSteps) endReason = 'stop-condition';</span><br><span class="line">    }</span><br><span class="line">    run?.end(endReason);</span><br><span class="line">    return { messages, stepLog };</span><br><span class="line">  } catch (err) {</span><br><span class="line">    run?.end('error');</span><br><span class="line">    throw err;</span><br><span class="line">  }</span><br><span class="line">}</span><br></pre></td></tr></table></figure>
+<p>我在本地 Node v22.19.0 上用离线桩模型实测了四个场景：工具跑在半路时发 <code>steer</code>（附带重复 <code>id</code> 重试）加 <code>queue</code>，最终 <code>steer</code> 在 step 1 送达、重复 <code>id</code> 拿到完全同一个回执对象、<code>queue</code> 等 step 1 完成纠偏后才在 step 2 接力；模型尚未调用 <code>markOutputStarted()</code> 时发 <code>interrupt: true</code>，触发两次模型调用但最终只记 1 步（<code>stepNumber: 0</code>）；<code>prepareStep</code> 故意裁掉新消息时回执精确报告 <code>removed-by-prepare-step</code>；<code>maxSteps: 1</code> 下排队消息被结算为 <code>stop-condition</code>。</p>
+<h2 id="落地时最容易踩的三个坑"><a href="#落地时最容易踩的三个坑" class="headerlink" title="落地时最容易踩的三个坑"></a>落地时最容易踩的三个坑</h2>
+<h3 id="坑一interrupt-true-绕开步数上限与用量统计却绕不开上游账单"><a href="#坑一interrupt-true-绕开步数上限与用量统计却绕不开上游账单" class="headerlink" title="坑一：interrupt: true 绕开步数上限与用量统计，却绕不开上游账单"></a>坑一：<code>interrupt: true</code> 绕开步数上限与用量统计，却绕不开上游账单</h3>
+<p>这是 AI SDK 7.1 官方文档里专门用 warning 标出来的一条。每次 <code>interrupt</code> 都在同一个 <code>stepNumber</code> 原地重跑，不会增加步数计数，所以像 <code>isStepCount(10)</code> 这样的停止条件管不住它；被取消的那次模型请求也不会算进 <code>usage</code> 和 <code>totalUsage</code>，可上游模型厂商只要已经开始处理或生成了 token，依然可能照常计费。如果是整包返回的非流式 <code>generateText</code>，在响应回来前一毫秒取消，几乎写完的答案会被整段扔掉，白付一次钱。</p>
+<p>我自己写上面那段最小示例时还顺手踩了一个衍生 bug：一开始我把 <code>interrupts &lt; maxInterrupts</code> 的判断写在了 <code>catch</code> 分支里，结果如果超过上限时 <code>watchInterrupt</code> 还挂着，它照样会把正在跑的请求 <code>abort()</code> 掉，然后落进 <code>catch</code> 把整轮任务抛错炸死。正确写法是在达到当步中断上限后就干脆不再注册 <code>watchInterrupt</code>，让多出来的纠偏自然退回下一步边界。线上如果把 <code>interrupt: true</code> 开放给终端用户，一定要给单次 run 设中断次数上限，并配好贯穿重跑的 step timeout 和 total timeout。</p>
+<h3 id="坑二存库或重写-prepareStep-时漏掉-experimental_steeringMessages"><a href="#坑二存库或重写-prepareStep-时漏掉-experimental_steeringMessages" class="headerlink" title="坑二：存库或重写 prepareStep 时漏掉 experimental_steeringMessages"></a>坑二：存库或重写 <code>prepareStep</code> 时漏掉 <code>experimental_steeringMessages</code></h3>
+<p>习惯写自定义上下文裁剪或者把每轮 <code>result.response.messages</code> 直接落库的同学，接上 steering 很容易撞这一脚。按 AI SDK 7.1 的设计，中途插进来的 <code>steer()</code> 和 <code>queue()</code> 消息不会进 <code>responseMessages</code>，它们单独挂在每一步的 <code>step.experimental_steeringMessages</code> 上。</p>
+<p>这带来两个实际问题。一是如果你在 <code>prepareStep</code> 里自己从 <code>initialMessages</code> 和 <code>steps</code> 重新拼数组，忘了把每步的 <code>experimental_steeringMessages</code> 按顺序插回去，或者顺手往消息文本里拼了时间戳前缀，改完的文本过不了 <code>isSent()</code> 的归一化比对，回执会直接判成 <code>removed-by-prepare-step</code>。文档建议要么直接基于回调入参 <code>messages</code> 做修改，要么在调用 <code>steer()</code> 之前就把时间戳这类元信息拼好。二是持久化会话历史时，必须按 <code>initialMessages</code> 接上每一步的 <code>[...(step.experimental_steeringMessages ?? []), ...step.response.messages]</code> 重建；漏了它，用户刷新页面再接着聊，模型会完全忘了你中途改过需求。</p>
+<p>前端展示层也有一个竞态要兜底。翻一下 <code>vercel/ai</code> 里的 React 示例 <a href="https://github.com/vercel/ai/blob/768cd3ac4d4940cfe989a32d48dd3701d2ab835e/examples/ai-e2e-next/app/chat/steering/page.tsx#L15-L111" target="_blank" rel="noopener"><code>app/chat/steering/page.tsx</code></a>：流式运行期间，送达的纠偏消息会作为 <code>type: 'steering-message'</code> 的 part 嵌在当前 <code>assistant</code> 消息里推给客户端。所以前端发完请求不能立刻把草稿丢掉，要维护一份 <code>waiting / delivered / not-delivered</code> 的本地待定列表：收到 <code>delivered</code> 就从待定列表清掉（此时流里已经渲染出来了），收到 <code>not-delivered</code>（比如正好撞上 <code>finished</code> 或接口返回 404）就保留原文，允许用户一键按普通新消息重发。</p>
+<h3 id="坑三把单进程-globalThis-Map-直接搬上-Serverless-或多副本"><a href="#坑三把单进程-globalThis-Map-直接搬上-Serverless-或多副本" class="headerlink" title="坑三：把单进程 globalThis Map 直接搬上 Serverless 或多副本"></a>坑三：把单进程 <code>globalThis</code> Map 直接搬上 Serverless 或多副本</h3>
+<p>看 <code>vercel/ai</code> 仓库的 Next.js 示例 <a href="https://github.com/vercel/ai/blob/768cd3ac4d4940cfe989a32d48dd3701d2ab835e/examples/ai-e2e-next/app/api/chat/steering/steering-store.ts" target="_blank" rel="noopener"><code>steering-store.ts</code></a> 时，我第一眼就替打算直接抄上生产的人捏把汗。示例里 <code>/api/chat/steering</code> 把新创建的 <code>steering</code> 实例塞进了 <code>globalThis.steeringByChatId</code> 的内存 <code>Map</code>，另一条 POST 路由 <code>/api/chat/steering/steer</code> 再按 <code>chatId</code> 查出来调 <code>steer()</code>，查不到就返 404。</p>
+<p>这套写法跑在本地 <code>next dev</code> 或单台长驻 Node 进程里没问题，可一旦部署到 Serverless 函数或者多副本容器，流式响应挂在实例 A 的内存里，用户的纠偏 POST 被负载均衡打到实例 B，直接 404 失联。真要在分布式环境落地，通常只有两条路：</p>
+<ul>
+<li>走有状态长连接或粘性会话，让同一条会话的读写落在同一个进程里——比如 WebSocket 传输，或者像 OpenAI Codex App Server 那样让客户端通过单一双向 JSON-RPC 信道发 <code>turn/start</code> 和带 <code>expectedTurnId</code> 的 <code>turn/steer</code>。</li>
+<li>如果后端必须保持无状态，就别在内存里存 <code>steering</code> 对象，把待注入消息写进 Redis Stream、数据库表或 Durable Workflow 的信号队列，让 Agent 循环在每个 step 边界拉取并原子标记为已消费，再把回执推回给前端。</li>
+</ul>
+<h2 id="小结"><a href="#小结" class="headerlink" title="小结"></a>小结</h2>
+<p>给运行中的 Agent 做中途交互，粗暴的 <code>abort</code> 兜不住多步工具调用，关键在于把状态边界划清：</p>
+<ul>
+<li>区分“改当下”的 <code>steer()</code> 和“接后面”的 <code>queue()</code>：纠偏在下一个 step 边界注入，排队消息等当前任务完整结束（无工具调用且未被截断）后逐条接力。</li>
+<li>用两阶段确认、明确的非送达原因（以及幂等 <code>id</code> 或 <code>expectedTurnId</code>）兜住前后端竞态，避免“放进内存数组就当送达”或把纠偏错塞进下一轮。</li>
+<li><code>interrupt: true</code> 只在模型吐出首字和工具开始前生效，绝不打断运行中的工具；落地时记得给单步中断设上限、存库补齐 <code>experimental_steeringMessages</code>，并提前规划好跨实例的通信介质。</li>
+</ul>
+<p>参考：</p>
+<ul>
+<li><a href="https://vercel.com/blog/ai-sdk-7-1" target="_blank" rel="noopener">AI SDK 7.1 is now available（Vercel Blog, 2026-12-03）</a></li>
+<li><a href="https://ai-sdk.dev/docs/agents/loop-control#steering" target="_blank" rel="noopener">Loop Control — Steering（AI SDK Docs）</a></li>
+<li><a href="https://github.com/vercel/ai/blob/768cd3ac4d4940cfe989a32d48dd3701d2ab835e/packages/ai/src/generate-text/steering.ts" target="_blank" rel="noopener">vercel/ai: packages/ai/src/generate-text/steering.ts</a></li>
+<li><a href="https://github.com/vercel/ai/blob/768cd3ac4d4940cfe989a32d48dd3701d2ab835e/packages/ai/src/generate-text/generate-text.ts#L1005-L1039" target="_blank" rel="noopener">vercel/ai: packages/ai/src/generate-text/generate-text.ts（步进与排队推进逻辑）</a></li>
+<li><a href="https://github.com/vercel/ai/blob/768cd3ac4d4940cfe989a32d48dd3701d2ab835e/packages/ai/src/generate-text/stream-text.ts#L3049-L3062" target="_blank" rel="noopener">vercel/ai: packages/ai/src/generate-text/stream-text.ts（中断窗口关闭条件）</a></li>
+<li><a href="https://github.com/vercel/ai/blob/768cd3ac4d4940cfe989a32d48dd3701d2ab835e/examples/ai-e2e-next/app/api/chat/steering/steering-store.ts" target="_blank" rel="noopener">vercel/ai: examples/ai-e2e-next/app/api/chat/steering/steering-store.ts</a></li>
+<li><a href="https://github.com/vercel/ai/blob/768cd3ac4d4940cfe989a32d48dd3701d2ab835e/examples/ai-e2e-next/app/chat/steering/page.tsx" target="_blank" rel="noopener">vercel/ai: examples/ai-e2e-next/app/chat/steering/page.tsx</a></li>
+<li><a href="https://learn.chatgpt.com/docs/app-server" target="_blank" rel="noopener">Codex App Server — Steer an active turn（OpenAI Docs）</a></li>
+<li><a href="https://github.com/openai/codex/blob/3ce8141ab3590a1afb0e5845e2e1e90647f36910/codex-rs/app-server-protocol/schema/typescript/v2/TurnSteerParams.ts" target="_blank" rel="noopener">openai/codex: TurnSteerParams.ts</a></li>
+<li><a href="https://github.com/openai/codex/blob/3ce8141ab3590a1afb0e5845e2e1e90647f36910/codex-rs/app-server-protocol/schema/typescript/v2/NonSteerableTurnKind.ts" target="_blank" rel="noopener">openai/codex: NonSteerableTurnKind.ts</a></li>
+</ul>
+    </div>
+
+    <footer class="post-footer">
+        <div class="post-tags">
+          <a href="/agent/" rel="tag"># Agent</a>
+          <a href="/agent/" rel="tag"># Agent Loop</a>
+          <a href="/agent/" rel="tag"># 交互设计</a>
+        </div>
+        <div class="post-nav">
+          <div class="post-nav-next post-nav-item">
+              <a href="/2026/12/03/agent-harness-bitter-lesson-freehand/" rel="next" title="Agent Harness 别替前沿模型把事全定死：一个 Shell、自编辑历史与一行仪表盘">
+                <i class="fa fa-chevron-left"></i> Agent Harness 别替前沿模型把事全定死：一个 Shell、自编辑历史与一行仪表盘
+              </a>
+          </div>
+          <span class="post-nav-divider"></span>
+          <div class="post-nav-prev post-nav-item">
+              
+          </div>
+        </div>
+    </footer>
+  </div>
+  
+  
+  
+  </article>
+
+
+
+    <div class="post-spread">
+      
+    </div>
+  </div>
+
+
+          </div>
+          
+
+
+          
+
+  
+
+
+
+        </div>
+        
+          
+  
+  <div class="sidebar-toggle">
+    <div class="sidebar-toggle-line-wrap">
+      <span class="sidebar-toggle-line sidebar-toggle-line-first"></span>
+      <span class="sidebar-toggle-line sidebar-toggle-line-middle"></span>
+      <span class="sidebar-toggle-line sidebar-toggle-line-last"></span>
+    </div>
+  </div>
+
+  <aside id="sidebar" class="sidebar">
+    
+    <div class="sidebar-inner">
+
+      
+
+      
+        <ul class="sidebar-nav motion-element">
+          <li class="sidebar-nav-toc sidebar-nav-active" data-target="post-toc-wrap">
+            文章目录
+          </li>
+          <li class="sidebar-nav-overview" data-target="site-overview-wrap">
+            站点概览
+          </li>
+        </ul>
+      
+
+      <section class="site-overview-wrap sidebar-panel">
+        <div class="site-overview">
+          <div class="site-author motion-element" itemprop="author" itemscope itemtype="http://schema.org/Person">
+            
+              <img class="site-author-image" itemprop="image"
+                src="https://cdn.jsdelivr.net/gh/yc2hang/cdn-assets/avatar/avatar.jpg"
+                alt="ycblue" />
+            
+              <p class="site-author-name" itemprop="name">ycblue</p>
+              <p class="site-description motion-element" itemprop="description">stay hungry, stay foolish</p>
+          </div>
+
+          <nav class="site-state motion-element">
+
+            
+              <div class="site-state-item site-state-posts">
+              
+                <a href="/archives/%7C%7Carchive">
+              
+                  <span class="site-state-item-count">30</span>
+                  <span class="site-state-item-name">日志</span>
+                </a>
+              </div>
+            
+
+            
+              
+              
+              <div class="site-state-item site-state-categories">
+                <a href="/categories/index.html">
+                  <span class="site-state-item-count">3</span>
+                  <span class="site-state-item-name">分类</span>
+                </a>
+              </div>
+            
+
+            
+              
+              
+              <div class="site-state-item site-state-tags">
+                <a href="/tags/index.html">
+                  <span class="site-state-item-count">14</span>
+                  <span class="site-state-item-name">标签</span>
+                </a>
+              </div>
+            
+
+          </nav>
+
+          
+
+          
+            <div class="links-of-author motion-element">
+                
+                  <span class="links-of-author-item">
+                    <a href="https://github.com/yc2hang" target="_blank" title="GitHub">
+                      
+                        <i class="fa fa-fw fa-github"></i>GitHub</a>
+                  </span>
+                
+                  <span class="links-of-author-item">
+                    <a href="mailto:yc2hangycz@gmail.com" target="_blank" title="E-Mail">
+                      
+                        <i class="fa fa-fw fa-envelope"></i>E-Mail</a>
+                  </span>
+                
+            </div>
+          
+
+          
+          
+
+          
+          
+
+          
+
+        </div>
+      </section>
+
+      
+      <!--noindex-->
+        <section class="post-toc-wrap motion-element sidebar-panel sidebar-panel-active">
+          <div class="post-toc">
+
+            
+              
+            
+
+            
+              <div class="post-toc-content"><ol class="nav"><li class="nav-item nav-level-2"><a class="nav-link" href="#中途插话至少要分清三件事"><span class="nav-number">1.</span> <span class="nav-text">中途插话至少要分清三件事</span></a><ol class="nav-child"><li class="nav-item nav-level-3"><a class="nav-link" href="#第一把改当下和排后面拆成两条队列"><span class="nav-number">1.1.</span> <span class="nav-text">第一，把“改当下”和“排后面”拆成两条队列</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#第二入队不等于送达回执要走两阶段确认加幂等-ID"><span class="nav-number">1.2.</span> <span class="nav-text">第二，入队不等于送达，回执要走两阶段确认加幂等 ID</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#第三interrupt-true-只切还没开口的模型调用绝不砍运行中的工具"><span class="nav-number">1.3.</span> <span class="nav-text">第三，interrupt: true 只切“还没开口的模型调用”，绝不砍运行中的工具</span></a></li></ol></li><li class="nav-item nav-level-2"><a class="nav-link" href="#最小可运行示例把双队列两阶段回执和克制中断串起来"><span class="nav-number">2.</span> <span class="nav-text">最小可运行示例：把双队列、两阶段回执和克制中断串起来</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#落地时最容易踩的三个坑"><span class="nav-number">3.</span> <span class="nav-text">落地时最容易踩的三个坑</span></a><ol class="nav-child"><li class="nav-item nav-level-3"><a class="nav-link" href="#坑一interrupt-true-绕开步数上限与用量统计却绕不开上游账单"><span class="nav-number">3.1.</span> <span class="nav-text">坑一：interrupt: true 绕开步数上限与用量统计，却绕不开上游账单</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#坑二存库或重写-prepareStep-时漏掉-experimental_steeringMessages"><span class="nav-number">3.2.</span> <span class="nav-text">坑二：存库或重写 prepareStep 时漏掉 experimental_steeringMessages</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#坑三把单进程-globalThis-Map-直接搬上-Serverless-或多副本"><span class="nav-number">3.3.</span> <span class="nav-text">坑三：把单进程 globalThis Map 直接搬上 Serverless 或多副本</span></a></li></ol></li><li class="nav-item nav-level-2"><a class="nav-link" href="#小结"><span class="nav-number">4.</span> <span class="nav-text">小结</span></a></li></ol></div>
+            
+
+          </div>
+        </section>
+      <!--/noindex-->
+      
+
+      
+
+    </div>
+  </aside>
+
+
+        
+      </div>
+    </main>
+
+    <footer id="footer" class="footer">
+      <div class="footer-inner">
+        <div class="copyright">&copy; <span itemprop="copyrightYear">2025</span>
+  <span class="with-love">
+    <i class="fa fa-heart"></i>
+  </span>
+  <span class="author" itemprop="copyrightHolder">ycblue</span>
+
+  
+</div>
+
+
+  <div class="powered-by">由 <a class="theme-link" target="_blank" href="https://hexo.io">Hexo</a> 强力驱动</div>
+
+
+
+  <span class="post-meta-divider">|</span>
+
+
+
+  <div class="theme-info">主题 &mdash; <a class="theme-link" target="_blank" href="https://github.com/iissnan/hexo-theme-next">NexT.Mist</a> v5.1.4</div>
+
+
+
+
+        
+
+
+
+
+
+
+
+        
+      </div>
+    </footer>
+
+    
+      <div class="back-to-top">
+        <i class="fa fa-arrow-up"></i>
+        
+      </div>
+    
+
+    
+
+  </div>
+
+  
+
+<script type="text/javascript">
+  if (Object.prototype.toString.call(window.Promise) !== '[object Function]') {
+    window.Promise = null;
+  }
+</script>
+
+
+
+
+
+
+
+
+
+  
+
+
+  
+
+
+
+
+
+
+
+
+
+
+
+  
+  
+    <script type="text/javascript" src="/lib/jquery/index.js?v=2.1.3"></script>
+  
+
+  
+  
+    <script type="text/javascript" src="/lib/fastclick/lib/fastclick.min.js?v=1.0.6"></script>
+  
+
+  
+  
+    <script type="text/javascript" src="/lib/jquery_lazyload/jquery.lazyload.js?v=1.9.7"></script>
+  
+
+  
+  
+    <script type="text/javascript" src="/lib/velocity/velocity.min.js?v=1.2.1"></script>
+  
+
+  
+  
+    <script type="text/javascript" src="/lib/velocity/velocity.ui.min.js?v=1.2.1"></script>
+  
+
+  
+  
+    <script type="text/javascript" src="/lib/fancybox/source/jquery.fancybox.pack.js?v=2.1.5"></script>
+  
+
+  
+  
+    <script type="text/javascript" src="/lib/canvas-nest/canvas-nest.min.js"></script>
+  
+
+
+  
+
+
+  <script type="text/javascript" src="/js/src/utils.js?v=5.1.4"></script>
+
+  <script type="text/javascript" src="/js/src/motion.js?v=5.1.4"></script>
+
+
+
+  
+  
+
+  
+  <script type="text/javascript" src="/js/src/scrollspy.js?v=5.1.4"></script>
+<script type="text/javascript" src="/js/src/post-details.js?v=5.1.4"></script>
+
+
+
+  
+
+
+  <script type="text/javascript" src="/js/src/bootstrap.js?v=5.1.4"></script>
+
+
+
+  
+
+
+  
+
+
+
+
+	
+
+
+
+
+
+  
+
+
+
+
+
+  
+
+
+
+
+
+
+
+
+
+
+
+
+  
+
+  <script type="text/javascript">
+    // Popup Window;
+    var isfetched = false;
+    var isXml = true;
+    // Search DB path;
+    var search_path = "search.xml";
+    if (search_path.length === 0) {
+      search_path = "search.xml";
+    } else if (/json$/i.test(search_path)) {
+      isXml = false;
+    }
+    var path = "/" + search_path;
+    // monitor main search box;
+
+    var onPopupClose = function (e) {
+      $('.popup').hide();
+      $('#local-search-input').val('');
+      $('.search-result-list').remove();
+      $('#no-result').remove();
+      $(".local-search-pop-overlay").remove();
+      $('body').css('overflow', '');
+    }
+
+    function proceedsearch() {
+      $("body")
+        .append('<div class="search-popup-overlay local-search-pop-overlay"></div>')
+        .css('overflow', 'hidden');
+      $('.search-popup-overlay').click(onPopupClose);
+      $('.popup').toggle();
+      var $localSearchInput = $('#local-search-input');
+      $localSearchInput.attr("autocapitalize", "none");
+      $localSearchInput.attr("autocorrect", "off");
+      $localSearchInput.focus();
+    }
+
+    // search function;
+    var searchFunc = function(path, search_id, content_id) {
+      'use strict';
+
+      // start loading animation
+      $("body")
+        .append('<div class="search-popup-overlay local-search-pop-overlay">' +
+          '<div id="search-loading-icon">' +
+          '<i class="fa fa-spinner fa-pulse fa-5x fa-fw"></i>' +
+          '</div>' +
+          '</div>')
+        .css('overflow', 'hidden');
+      $("#search-loading-icon").css('margin', '20% auto 0 auto').css('text-align', 'center');
+
+      $.ajax({
+        url: path,
+        dataType: isXml ? "xml" : "json",
+        async: true,
+        success: function(res) {
+          // get the contents from search data
+          isfetched = true;
+          $('.popup').detach().appendTo('.header-inner');
+          var datas = isXml ? $("entry", res).map(function() {
+            return {
+              title: $("title", this).text(),
+              content: $("content",this).text(),
+              url: $("url" , this).text()
+            };
+          }).get() : res;
+          var input = document.getElementById(search_id);
+          var resultContent = document.getElementById(content_id);
+          var inputEventFunction = function() {
+            var searchText = input.value.trim().toLowerCase();
+            var keywords = searchText.split(/[\s\-]+/);
+            if (keywords.length > 1) {
+              keywords.push(searchText);
+            }
+            var resultItems = [];
+            if (searchText.length > 0) {
+              // perform local searching
+              datas.forEach(function(data) {
+                var isMatch = false;
+                var hitCount = 0;
+                var searchTextCount = 0;
+                var title = data.title.trim();
+                var titleInLowerCase = title.toLowerCase();
+                var content = data.content.trim().replace(/<[^>]+>/g,"");
+                var contentInLowerCase = content.toLowerCase();
+                var articleUrl = decodeURIComponent(data.url);
+                var indexOfTitle = [];
+                var indexOfContent = [];
+                // only match articles with not empty titles
+                if(title != '') {
+                  keywords.forEach(function(keyword) {
+                    function getIndexByWord(word, text, caseSensitive) {
+                      var wordLen = word.length;
+                      if (wordLen === 0) {
+                        return [];
+                      }
+                      var startPosition = 0, position = [], index = [];
+                      if (!caseSensitive) {
+                        text = text.toLowerCase();
+                        word = word.toLowerCase();
+                      }
+                      while ((position = text.indexOf(word, startPosition)) > -1) {
+                        index.push({position: position, word: word});
+                        startPosition = position + wordLen;
+                      }
+                      return index;
+                    }
+
+                    indexOfTitle = indexOfTitle.concat(getIndexByWord(keyword, titleInLowerCase, false));
+                    indexOfContent = indexOfContent.concat(getIndexByWord(keyword, contentInLowerCase, false));
+                  });
+                  if (indexOfTitle.length > 0 || indexOfContent.length > 0) {
+                    isMatch = true;
+                    hitCount = indexOfTitle.length + indexOfContent.length;
+                  }
+                }
+
+                // show search results
+
+                if (isMatch) {
+                  // sort index by position of keyword
+
+                  [indexOfTitle, indexOfContent].forEach(function (index) {
+                    index.sort(function (itemLeft, itemRight) {
+                      if (itemRight.position !== itemLeft.position) {
+                        return itemRight.position - itemLeft.position;
+                      } else {
+                        return itemLeft.word.length - itemRight.word.length;
+                      }
+                    });
+                  });
+
+                  // merge hits into slices
+
+                  function mergeIntoSlice(text, start, end, index) {
+                    var item = index[index.length - 1];
+                    var position = item.position;
+                    var word = item.word;
+                    var hits = [];
+                    var searchTextCountInSlice = 0;
+                    while (position + word.length <= end && index.length != 0) {
+                      if (word === searchText) {
+                        searchTextCountInSlice++;
+                      }
+                      hits.push({position: position, length: word.length});
+                      var wordEnd = position + word.length;
+
+                      // move to next position of hit
+
+                      index.pop();
+                      while (index.length != 0) {
+                        item = index[index.length - 1];
+                        position = item.position;
+                        word = item.word;
+                        if (wordEnd > position) {
+                          index.pop();
+                        } else {
+                          break;
+                        }
+                      }
+                    }
+                    searchTextCount += searchTextCountInSlice;
+                    return {
+                      hits: hits,
+                      start: start,
+                      end: end,
+                      searchTextCount: searchTextCountInSlice
+                    };
+                  }
+
+                  var slicesOfTitle = [];
+                  if (indexOfTitle.length != 0) {
+                    slicesOfTitle.push(mergeIntoSlice(title, 0, title.length, indexOfTitle));
+                  }
+
+                  var slicesOfContent = [];
+                  while (indexOfContent.length != 0) {
+                    var item = indexOfContent[indexOfContent.length - 1];
+                    var position = item.position;
+                    var word = item.word;
+                    // cut out 100 characters
+                    var start = position - 20;
+                    var end = position + 80;
+                    if(start < 0){
+                      start = 0;
+                    }
+                    if (end < position + word.length) {
+                      end = position + word.length;
+                    }
+                    if(end > content.length){
+                      end = content.length;
+                    }
+                    slicesOfContent.push(mergeIntoSlice(content, start, end, indexOfContent));
+                  }
+
+                  // sort slices in content by search text's count and hits' count
+
+                  slicesOfContent.sort(function (sliceLeft, sliceRight) {
+                    if (sliceLeft.searchTextCount !== sliceRight.searchTextCount) {
+                      return sliceRight.searchTextCount - sliceLeft.searchTextCount;
+                    } else if (sliceLeft.hits.length !== sliceRight.hits.length) {
+                      return sliceRight.hits.length - sliceLeft.hits.length;
+                    } else {
+                      return sliceLeft.start - sliceRight.start;
+                    }
+                  });
+
+                  // select top N slices in content
+
+                  var upperBound = parseInt('1');
+                  if (upperBound >= 0) {
+                    slicesOfContent = slicesOfContent.slice(0, upperBound);
+                  }
+
+                  // highlight title and content
+
+                  function highlightKeyword(text, slice) {
+                    var result = '';
+                    var prevEnd = slice.start;
+                    slice.hits.forEach(function (hit) {
+                      result += text.substring(prevEnd, hit.position);
+                      var end = hit.position + hit.length;
+                      result += '<b class="search-keyword">' + text.substring(hit.position, end) + '</b>';
+                      prevEnd = end;
+                    });
+                    result += text.substring(prevEnd, slice.end);
+                    return result;
+                  }
+
+                  var resultItem = '';
+
+                  if (slicesOfTitle.length != 0) {
+                    resultItem += "<li><a href='" + articleUrl + "' class='search-result-title'>" + highlightKeyword(title, slicesOfTitle[0]) + "</a>";
+                  } else {
+                    resultItem += "<li><a href='" + articleUrl + "' class='search-result-title'>" + title + "</a>";
+                  }
+
+                  slicesOfContent.forEach(function (slice) {
+                    resultItem += "<a href='" + articleUrl + "'>" +
+                      "<p class=\"search-result\">" + highlightKeyword(content, slice) +
+                      "...</p>" + "</a>";
+                  });
+
+                  resultItem += "</li>";
+                  resultItems.push({
+                    item: resultItem,
+                    searchTextCount: searchTextCount,
+                    hitCount: hitCount,
+                    id: resultItems.length
+                  });
+                }
+              })
+            };
+            if (keywords.length === 1 && keywords[0] === "") {
+              resultContent.innerHTML = '<div id="no-result"><i class="fa fa-search fa-5x" /></div>'
+            } else if (resultItems.length === 0) {
+              resultContent.innerHTML = '<div id="no-result"><i class="fa fa-frown-o fa-5x" /></div>'
+            } else {
+              resultItems.sort(function (resultLeft, resultRight) {
+                if (resultLeft.searchTextCount !== resultRight.searchTextCount) {
+                  return resultRight.searchTextCount - resultLeft.searchTextCount;
+                } else if (resultLeft.hitCount !== resultRight.hitCount) {
+                  return resultRight.hitCount - resultLeft.hitCount;
+                } else {
+                  return resultRight.id - resultLeft.id;
+                }
+              });
+              var searchResultList = '<ul class=\"search-result-list\">';
+              resultItems.forEach(function (result) {
+                searchResultList += result.item;
+              })
+              searchResultList += "</ul>";
+              resultContent.innerHTML = searchResultList;
+            }
+          }
+
+          if ('auto' === 'auto') {
+            input.addEventListener('input', inputEventFunction);
+          } else {
+            $('.search-icon').click(inputEventFunction);
+            input.addEventListener('keypress', function (event) {
+              if (event.keyCode === 13) {
+                inputEventFunction();
+              }
+            });
+          }
+
+          // remove loading animation
+          $(".local-search-pop-overlay").remove();
+          $('body').css('overflow', '');
+
+          proceedsearch();
+        }
+      });
+    }
+
+    // handle and trigger popup window;
+    $('.popup-trigger').click(function(e) {
+      e.stopPropagation();
+      if (isfetched === false) {
+        searchFunc(path, 'local-search-input', 'local-search-result');
+      } else {
+        proceedsearch();
+      };
+    });
+
+    $('.popup-btn-close').click(onPopupClose);
+    $('.popup').click(function(e){
+      e.stopPropagation();
+    });
+    $(document).on('keyup', function (event) {
+      var shouldDismissSearchPopup = event.which === 27 &&
+        $('.search-popup').is(':visible');
+      if (shouldDismissSearchPopup) {
+        onPopupClose();
+      }
+    });
+  </script>
+
+
+
+
+
+  
+
+  
+
+  
+
+  
+  
+
+  
+
+  
+
+  
+
+</body>
+</html>
