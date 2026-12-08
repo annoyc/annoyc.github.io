@@ -1,5 +1,16 @@
 [
   {
+    "title": "MCP 工具单个审都无害，连起来为什么照样出事：隐式跨工具链与六道确定性闸门",
+    "date": "2026-12-08",
+    "url": "/2026/12/08/mcp-cross-tool-chains-and-deterministic-gates/",
+    "tags": [
+      "Agent",
+      "MCP",
+      "工具安全"
+    ],
+    "file": "2026-12-08-mcp-cross-tool-chains-and-deterministic-gates.md"
+  },
+  {
     "title": "运行中的 Agent 跑偏了，别只会点停止重来：中途纠偏（steer）与排队跟进（queue）",
     "date": "2026-12-05",
     "url": "/2026/12/05/steering-running-agent-steer-vs-queue/",
