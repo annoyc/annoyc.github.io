@@ -1,5 +1,17 @@
 [
   {
+    "title": "Agent 弹出筛选控件，别让模型直接编选项：数据锚定、值与标签分离与半开区间回填",
+    "date": "2026-12-09",
+    "url": "/2026/12/09/smart-filter-grounding-bounds-enums-half-open/",
+    "tags": [
+      "Agent",
+      "Generative UI",
+      "交互设计",
+      "数问工作台"
+    ],
+    "file": "2026-12-09-smart-filter-grounding-bounds-enums-half-open.md"
+  },
+  {
     "title": "MCP 工具单个审都无害，连起来为什么照样出事：隐式跨工具链与六道确定性闸门",
     "date": "2026-12-08",
     "url": "/2026/12/08/mcp-cross-tool-chains-and-deterministic-gates/",
