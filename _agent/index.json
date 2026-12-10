@@ -1,5 +1,16 @@
 [
   {
+    "title": "把流程规范写进 AGENTS.md，Coding Agent 为什么只听一半：跨步规则与 Hook 状态机",
+    "date": "2026-12-10",
+    "url": "/2026/12/10/coding-agent-process-adherence-and-hook-fsm/",
+    "tags": [
+      "Agent",
+      "Coding Agent",
+      "Hooks"
+    ],
+    "file": "2026-12-10-coding-agent-process-adherence-and-hook-fsm.md"
+  },
+  {
     "title": "Agent 弹出筛选控件，别让模型直接编选项：数据锚定、值与标签分离与半开区间回填",
     "date": "2026-12-09",
     "url": "/2026/12/09/smart-filter-grounding-bounds-enums-half-open/",

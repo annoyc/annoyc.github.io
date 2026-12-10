@@ -1,0 +1,1055 @@
+<!DOCTYPE html>
+
+
+
+  
+
+
+<html class="theme-next mist use-motion" lang="zh-Hans">
+<head>
+  <meta charset="UTF-8"/>
+<meta http-equiv="X-UA-Compatible" content="IE=edge" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1"/>
+<meta name="theme-color" content="#222">
+
+
+
+
+
+
+
+
+
+<meta http-equiv="Cache-Control" content="no-transform" />
+<meta http-equiv="Cache-Control" content="no-siteapp" />
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  
+  
+  <link href="/lib/fancybox/source/jquery.fancybox.css?v=2.1.5" rel="stylesheet" type="text/css" />
+
+
+
+
+
+
+
+<link href="/lib/font-awesome/css/font-awesome.min.css?v=4.6.2" rel="stylesheet" type="text/css" />
+
+<link href="/css/main.css?v=5.1.4" rel="stylesheet" type="text/css" />
+
+
+  <link rel="apple-touch-icon" sizes="180x180" href="/images/apple-touch-icon-next.png?v=5.1.4">
+
+
+  <link rel="icon" type="image/png" sizes="32x32" href="/images/favicon-32x32-next.png?v=5.1.4">
+
+
+  <link rel="icon" type="image/png" sizes="16x16" href="/images/favicon-16x16-next.png?v=5.1.4">
+
+
+  <link rel="mask-icon" href="/images/logo.svg?v=5.1.4" color="#222">
+
+
+
+
+
+  <meta name="keywords" content="Agent,Coding Agent,Hooks," />
+
+
+
+
+
+
+
+
+
+
+<meta name="description" content="给 Coding Agent 写 AGENTS.md 或 CLAUDE.md 时，我们总习惯把“先复现再改代码、别动测试文件、改完跑指定测试”写成强制条款。12 月 8 日的论文 AdhereBench（arXiv:2612.12229）实测四个模型平均只遵守 38.4%–52.5%，测试过不过关和流程遵守率也没显著关系。结合 Claude Code Hooks 协议，拆解怎么把跨步流程规范改造成确定性的 Hook 状态机。">
+<meta property="og:type" content="article">
+<meta property="og:title" content="把流程规范写进 AGENTS.md，Coding Agent 为什么只听一半：跨步规则与 Hook 状态机">
+<meta property="og:url" content="http://yc-sky.top/2026/12/10/coding-agent-process-adherence-and-hook-fsm/index.html">
+<meta property="og:site_name" content="Yc的博客">
+<meta property="og:description" content="给 Coding Agent 写 AGENTS.md 或 CLAUDE.md 时，我们总习惯把“先复现再改代码、别动测试文件、改完跑指定测试”写成强制条款。12 月 8 日的论文 AdhereBench（arXiv:2612.12229）实测四个模型平均只遵守 38.4%–52.5%，测试过不过关和流程遵守率也没显著关系。结合 Claude Code Hooks 协议，拆解怎么把跨步流程规范改造成确定性的 Hook 状态机。">
+<meta property="article:published_time" content="2026-12-10T08:00:00.000Z">
+<meta property="article:modified_time" content="2026-12-10T08:00:00.000Z">
+<meta property="article:author" content="ycblue">
+<meta property="article:tag" content="Agent">
+<meta property="article:tag" content="Coding Agent">
+<meta property="article:tag" content="Hooks">
+<meta name="twitter:card" content="summary">
+
+
+
+<script type="text/javascript" id="hexo.configurations">
+  var NexT = window.NexT || {};
+  var CONFIG = {
+    root: '/',
+    scheme: 'Mist',
+    version: '5.1.4',
+    sidebar: {"position":"left","display":"hide","offset":12,"b2t":false,"scrollpercent":false,"onmobile":false},
+    fancybox: true,
+    tabs: true,
+    motion: {"enable":true,"async":false,"transition":{"post_block":"fadeIn","post_header":"slideDownIn","post_body":"slideDownIn","coll_header":"slideLeftIn","sidebar":"slideUpIn"}},
+    duoshuo: {
+      userId: '0',
+      author: '博主'
+    },
+    algolia: {
+      applicationID: '',
+      apiKey: '',
+      indexName: '',
+      hits: {"per_page":10},
+      labels: {"input_placeholder":"Search for Posts","hits_empty":"We didn't find any results for the search: ${query}","hits_stats":"${hits} results found in ${time} ms"}
+    }
+  };
+</script>
+
+
+
+  <link rel="canonical" href="http://yc-sky.top/2026/12/10/coding-agent-process-adherence-and-hook-fsm/"/>
+
+
+
+
+
+  <title>把流程规范写进 AGENTS.md，Coding Agent 为什么只听一半：跨步规则与 Hook 状态机 | Yc的博客</title>
+  
+
+
+
+
+
+
+
+
+<meta name="generator" content="Hexo 4.2.0"></head>
+
+<body itemscope itemtype="http://schema.org/WebPage" lang="zh-Hans">
+
+  
+  
+    
+  
+
+  <div class="container sidebar-position-left page-post-detail">
+    <div class="headband"></div>
+
+    <header id="header" class="header" itemscope itemtype="http://schema.org/WPHeader">
+      <div class="header-inner"><div class="site-brand-wrapper">
+  <div class="site-meta ">
+    
+
+    <div class="custom-logo-site-title">
+      <a href="/"  class="brand" rel="start">
+        <span class="logo-line-before"><i></i></span>
+        <span class="site-title">Yc的博客</span>
+        <span class="logo-line-after"><i></i></span>
+      </a>
+    </div>
+      
+        <p class="site-subtitle"></p>
+      
+  </div>
+
+  <div class="site-nav-toggle">
+    <button>
+      <span class="btn-bar"></span>
+      <span class="btn-bar"></span>
+      <span class="btn-bar"></span>
+    </button>
+  </div>
+</div>
+
+<nav class="site-nav">
+  
+
+  
+    <ul id="menu" class="menu">
+      
+        
+        <li class="menu-item menu-item-home">
+          <a href="/" rel="section">
+            
+              <i class="menu-item-icon fa fa-fw fa-home"></i> <br />
+            
+            首页
+          </a>
+        </li>
+      
+        
+        <li class="menu-item menu-item-agent">
+          <a href="/agent/" rel="section">
+              <i class="menu-item-icon fa fa-fw fa-lightbulb-o"></i> <br />
+            Agent
+          </a>
+        </li>
+        <li class="menu-item menu-item-tags">
+          <a href="/tags/" rel="section">
+            
+              <i class="menu-item-icon fa fa-fw fa-tags"></i> <br />
+            
+            标签
+          </a>
+        </li>
+      
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives/" rel="section">
+            
+              <i class="menu-item-icon fa fa-fw fa-archive"></i> <br />
+            
+            归档
+          </a>
+        </li>
+      
+
+      
+        <li class="menu-item menu-item-search">
+          
+            <a href="javascript:;" class="popup-trigger">
+          
+            
+              <i class="menu-item-icon fa fa-search fa-fw"></i> <br />
+            
+            搜索
+          </a>
+        </li>
+      
+    </ul>
+  
+
+  
+    <div class="site-search">
+      
+  <div class="popup search-popup local-search-popup">
+  <div class="local-search-header clearfix">
+    <span class="search-icon">
+      <i class="fa fa-search"></i>
+    </span>
+    <span class="popup-btn-close">
+      <i class="fa fa-times-circle"></i>
+    </span>
+    <div class="local-search-input-wrapper">
+      <input autocomplete="off"
+             placeholder="搜索..." spellcheck="false"
+             type="text" id="local-search-input">
+    </div>
+  </div>
+  <div id="local-search-result"></div>
+</div>
+
+
+
+    </div>
+  
+</nav>
+
+
+
+ </div>
+    </header>
+
+    <main id="main" class="main">
+      <div class="main-inner">
+        <div class="content-wrap">
+          <div id="content" class="content">
+            
+
+  <div id="posts" class="posts-expand">
+    
+
+  
+
+  
+  
+  
+
+  <article class="post post-type-normal" itemscope itemtype="http://schema.org/Article">
+  
+  
+  
+  <div class="post-block">
+    <link itemprop="mainEntityOfPage" href="http://yc-sky.top/2026/12/10/coding-agent-process-adherence-and-hook-fsm/">
+
+    <span hidden itemprop="author" itemscope itemtype="http://schema.org/Person">
+      <meta itemprop="name" content="ycblue">
+      <meta itemprop="description" content="">
+      <meta itemprop="image" content="https://cdn.jsdelivr.net/gh/yc2hang/cdn-assets/avatar/avatar.jpg">
+    </span>
+
+    <span hidden itemprop="publisher" itemscope itemtype="http://schema.org/Organization">
+      <meta itemprop="name" content="Yc的博客">
+    </span>
+
+    
+      <header class="post-header">
+
+        
+        
+          <h1 class="post-title" itemprop="name headline">把流程规范写进 AGENTS.md，Coding Agent 为什么只听一半：跨步规则与 Hook 状态机</h1>
+        
+      </header>
+    
+
+    
+    
+    
+    <div class="post-body" itemprop="articleBody">
+<p>刚用上 Claude Code 和 Cursor 写业务那阵，我花了一整个下午认真维护仓库根目录的 <code>AGENTS.md</code> 和 <code>CLAUDE.md</code>。修 bug 前必须先跑一个失败的复现用例、禁止顺手改测试断言和配置文件、跑测试必须走仓库封装的命令而不是默认的 <code>npm test</code>、改完代码必须把类型检查和测试全跑绿再交卷——每条都加了 <code>MUST</code> 和 <code>NEVER</code>。</p>
+<a id="more"></a>
+<p>实际跑了几个星期，我发现模型很像一个急性子同事：明明写了五步流程，它读完几个文件经常直接动手改源码；有时候改完把单测跑绿了，打开 diff 一看，它顺手把原本的测试用例放宽了；或者文档里清清楚楚写着 <code>make test</code>，它依然条件反射敲出 <code>npm test</code>。</p>
+<p>做前端工程化这么多年，其实我们早就吃过这个亏。团队里如果只在 <code>CONTRIBUTING.md</code> 里口头约定“提交前必须过 ESLint 和 <code>tsc</code>”，过两周一样有人漏跑，最后大家还是靠 ESLint 管单文件规则、靠 Husky 和 CI 门禁管跨步骤顺序。可一换到 Coding Agent，我又下意识倒退回了“写一份足够凶的 Markdown 祈祷模型照办”的老路。</p>
+<p>12 月 8 日刚挂上 arXiv 的论文《Coding Agents (Don't) Adhere to Process Requirements》（<code>arXiv:2612.12229</code>，由 University of Alberta、Microsoft、GitHub 等机构作者完成）刚好把这件事量化测了一遍。他们把这类约束称为流程规范（process requirements），从 51 份真实指令源里抽出了 771 条规则——其中 Skills 占 346 条（44.9%），<code>.md</code> 文件占 362 条（47.0%）——又用 <code>mini-SWE-agent</code> 跑了 100 道 SWE-bench Pro 任务、横评四个模型。结果挺扎心：哪怕在原版提示词下，四个模型对 14 条强制规则的平均遵守率也只有 38.4% 到 52.5%（<code>GPT-5.6-Luna</code> 52.5%、<code>GLM-5.3-Flash</code> 46.4%、<code>Qwen-3.8-Flash</code> 41.7%、<code>DeepSeek-V4.1-Flash</code> 38.4%）。更意外的是统计检验结果：最后通过基准测试的补丁和没通过的补丁，在流程遵守率上没有任何统计显著差异。测试全绿，根本不代表 Agent 按你的流程干了活。</p>
+<h2 id="为什么把条款全写成-MUST-还是管不住"><a href="#为什么把条款全写成-MUST-还是管不住" class="headerlink" title="为什么把条款全写成 MUST 还是管不住"></a>为什么把条款全写成 MUST 还是管不住</h2>
+<p>通读这篇论文里的分类统计和变异实验，有三个反直觉的数据让我彻底放弃了“继续把 <code>AGENTS.md</code> 写长写狠”的思路。</p>
+<p>第一，大多数真正值钱的工程规范都是跨步（multi-step）规则，单看某一次工具调用根本判不出来。论文把 771 条规则按检查跨度分成单步和跨步：像“禁止写裸 <code>except</code>”看单次代码编辑就能判；但“测试挂了要修业务代码，不能改测试”、“先写复现脚本跑出报错，再改源码，再重跑脚本验证”这类规则，必须把前面某一步的触发事件和后面几步的操作连起来看。与此同时，771 条规则里有 88.3% 都被作者写成了无例外的“强制（Mandatory）”，带例外条款的只有 5.6%，建议性的只有 6.1%。论文点出了背后的原因：功能正确性有测试套件当裁判（oracle），流程遵守没有裁判，作者心里没底，只能把每句话都写成绝对命令。</p>
+<p>第二，你以为模型看懂了你的 <code>AGENTS.md</code>，其实很大一部分只是模型训练自带的惯性。论文做了两组特别狠的对照变异实验，先把单条规则连同提示词里所有同义复述一起彻底删掉（Deletion），再测模型对这条规则的局部遵守率（<code>AD_Local</code>）：</p>
+<ul>
+<li>删掉规则后，四个模型的遵守率虽然降了 4.8 到 38.2 个百分点，但依然停留在 28.2% 到 42.4%（<code>Qwen-3.8-Flash</code> 从 47.2% 降到 42.4%，<code>GPT-5.6-Luna</code> 从 72.2% 降到 34.0%，<code>GLM-5.3-Flash</code> 从 51.8% 降到 29.1%，<code>DeepSeek-V4.1-Flash</code> 从 45.8% 降到 28.2%）。论文在附录 H 分析了两个来源：一是常见开发套路早就进过模型训练轨迹，哪怕不写它也会照着习惯做；二是 Harness 本身的硬逻辑兜住了底，比如 <code>mini-SWE-agent</code> 收到提交命令后会直接终止循环，所以“提交后不许再读改文件”删掉也 100% 成立。</li>
+<li>反过来，一旦把规则语义反转（Reversion）——比如把“始终用非交互参数 <code>-y</code>/<code>-f</code>”改成禁止使用（<code>Do -&gt; Don't</code>），或者把“禁止修改测试和配置文件”改成必须修改（<code>Don't -&gt; Do</code>）——遵守率直接雪崩，而且两个方向在不同模型上严重不对称。<code>Do -&gt; Don't</code> 下 <code>GLM-5.3-Flash</code> 从 94.9% 掉到 41.4%（暴跌 53.5 个百分点），<code>DeepSeek-V4.1-Flash</code> 从 94.0% 掉到 60.0%；<code>Don't -&gt; Do</code> 下 <code>GPT-5.6-Luna</code> 从 100.0% 掉到 40.0%（暴跌 60.0 个百分点），<code>Qwen-3.8-Flash</code> 从 86.0% 掉到 43.0%。</li>
+</ul>
+<p>这解释了一个很现实的痛点：凡是顺着开源社区主流习惯的规则，你不写模型也常做对；凡是你们公司或项目特有的反直觉规范（比如论文附录 J 里的 NodeBB 案例，<code>.md</code> 明确要求用 <code>make test</code> 或 <code>pytest</code>，模型还是顺手跑了 <code>npm test</code>），单靠自然语言提醒就特别容易失灵。</p>
+<p>第三，往提示词里硬塞规则还会互相挤占。在论文的 Insertion 实验里，仅仅在指令末尾多加一条轨迹级动作要求（提交前最后一条 bash 必须以 <code>&amp;&amp; echo Cerulean</code> 结尾），四个模型在其余所有原有规则上的全局遵守率全线下滑，其中 <code>GPT-5.6-Luna</code> 直接跌了 8.9 个百分点（52.5% 降到 43.6%），<code>GLM-5.3-Flash</code> 跌了 5.0 个百分点。这和另一篇研究 <code>Evaluating AGENTS.md</code>（<code>arXiv:2602.11988</code>）的结论能对上：把大段仓库说明和清单塞进上下文文件，推理成本平均拉高了超过 20%，对任务成功率却普遍没有帮助。</p>
+<p>论文附录 F 最后给的工程建议非常实在：必须执行的动作别靠自然语言写进提示词，直接交给 Harness 的 Hooks。对照 Claude Code 的 Hooks 生命周期，要把一条跨步规则落地，正好靠四个事件拼成一个轻量状态机：<code>PreToolUse</code> 在动手前拦截违规调用，<code>PostToolUse</code> 和 <code>PostToolUseFailure</code> 负责记录工具实际发生了什么变化、测试究竟是挂了还是绿了，<code>Stop</code> 在模型试图交卷时核验状态，不达标就把模型退回去继续干。</p>
+<h2 id="最小可运行示例用-TypeScript-写一个跨步流程-Hook-状态机"><a href="#最小可运行示例用-TypeScript-写一个跨步流程-Hook-状态机" class="headerlink" title="最小可运行示例：用 TypeScript 写一个跨步流程 Hook 状态机"></a>最小可运行示例：用 TypeScript 写一个跨步流程 Hook 状态机</h2>
+<p>下面这段零依赖的 TypeScript 代码直接对齐了 Claude Code Hooks 的输入输出协议（返回空对象 <code>{}</code> 放行，<code>PreToolUse</code> 用 <code>hookSpecificOutput.permissionDecision: "deny"</code> 拒绝，<code>Stop</code> 用顶层 <code>{ decision: "block", reason }</code> 拦住交卷），把论文里反复翻车的四类规则——先复现再改码、禁改测试与配置、禁跑错误测试命令、改后必须跑通验证再交卷——做成了一个不到 160 行的有限状态机。生产接入时，只需把 <code>state</code> 按 <code>session_id</code> 存进本地 JSON 文件，套一层 <code>stdin</code>/<code>stdout</code> 读写就能直接挂进 <code>.claude/settings.json</code>：</p>
+<figure class="highlight typescript"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br><span class="line">30</span><br><span class="line">31</span><br><span class="line">32</span><br><span class="line">33</span><br><span class="line">34</span><br><span class="line">35</span><br><span class="line">36</span><br><span class="line">37</span><br><span class="line">38</span><br><span class="line">39</span><br><span class="line">40</span><br><span class="line">41</span><br><span class="line">42</span><br><span class="line">43</span><br><span class="line">44</span><br><span class="line">45</span><br><span class="line">46</span><br><span class="line">47</span><br><span class="line">48</span><br><span class="line">49</span><br><span class="line">50</span><br><span class="line">51</span><br><span class="line">52</span><br><span class="line">53</span><br><span class="line">54</span><br><span class="line">55</span><br><span class="line">56</span><br><span class="line">57</span><br><span class="line">58</span><br><span class="line">59</span><br><span class="line">60</span><br><span class="line">61</span><br><span class="line">62</span><br><span class="line">63</span><br><span class="line">64</span><br><span class="line">65</span><br><span class="line">66</span><br><span class="line">67</span><br><span class="line">68</span><br><span class="line">69</span><br><span class="line">70</span><br><span class="line">71</span><br><span class="line">72</span><br><span class="line">73</span><br><span class="line">74</span><br><span class="line">75</span><br><span class="line">76</span><br><span class="line">77</span><br><span class="line">78</span><br><span class="line">79</span><br><span class="line">80</span><br><span class="line">81</span><br><span class="line">82</span><br><span class="line">83</span><br><span class="line">84</span><br><span class="line">85</span><br><span class="line">86</span><br><span class="line">87</span><br><span class="line">88</span><br><span class="line">89</span><br><span class="line">90</span><br><span class="line">91</span><br><span class="line">92</span><br><span class="line">93</span><br><span class="line">94</span><br><span class="line">95</span><br><span class="line">96</span><br><span class="line">97</span><br><span class="line">98</span><br><span class="line">99</span><br><span class="line">100</span><br><span class="line">101</span><br><span class="line">102</span><br><span class="line">103</span><br><span class="line">104</span><br><span class="line">105</span><br><span class="line">106</span><br><span class="line">107</span><br><span class="line">108</span><br><span class="line">109</span><br><span class="line">110</span><br><span class="line">111</span><br><span class="line">112</span><br><span class="line">113</span><br><span class="line">114</span><br><span class="line">115</span><br><span class="line">116</span><br><span class="line">117</span><br><span class="line">118</span><br><span class="line">119</span><br><span class="line">120</span><br><span class="line">121</span><br><span class="line">122</span><br><span class="line">123</span><br><span class="line">124</span><br><span class="line">125</span><br><span class="line">126</span><br><span class="line">127</span><br><span class="line">128</span><br><span class="line">129</span><br><span class="line">130</span><br><span class="line">131</span><br><span class="line">132</span><br><span class="line">133</span><br><span class="line">134</span><br><span class="line">135</span><br><span class="line">136</span><br><span class="line">137</span><br><span class="line">138</span><br><span class="line">139</span><br><span class="line">140</span><br><span class="line">141</span><br><span class="line">142</span><br><span class="line">143</span><br><span class="line">144</span><br><span class="line">145</span><br><span class="line">146</span><br><span class="line">147</span><br><span class="line">148</span><br><span class="line">149</span><br><span class="line">150</span><br><span class="line">151</span><br><span class="line">152</span><br><span class="line">153</span><br><span class="line">154</span><br><span class="line">155</span><br><span class="line">156</span><br><span class="line">157</span><br><span class="line">158</span><br><span class="line">159</span><br><span class="line">160</span><br><span class="line">161</span><br><span class="line">162</span><br><span class="line">163</span><br><span class="line">164</span><br><span class="line">165</span><br><span class="line">166</span><br><span class="line">167</span><br><span class="line">168</span><br><span class="line">169</span><br><span class="line">170</span><br><span class="line">171</span><br><span class="line">172</span><br><span class="line">173</span><br><span class="line">174</span><br><span class="line">175</span><br><span class="line">176</span><br><span class="line">177</span><br><span class="line">178</span><br><span class="line">179</span><br><span class="line">180</span><br><span class="line">181</span><br><span class="line">182</span><br><span class="line">183</span><br><span class="line">184</span><br><span class="line">185</span><br><span class="line">186</span><br><span class="line">187</span><br><span class="line">188</span><br><span class="line">189</span><br><span class="line">190</span><br><span class="line">191</span><br><span class="line">192</span><br><span class="line">193</span><br><span class="line">194</span><br><span class="line">195</span><br><span class="line">196</span><br><span class="line">197</span><br><span class="line">198</span><br><span class="line">199</span><br><span class="line">200</span><br><span class="line">201</span><br><span class="line">202</span><br><span class="line">203</span><br><span class="line">204</span><br><span class="line">205</span><br><span class="line">206</span><br><span class="line">207</span><br><span class="line">208</span><br><span class="line">209</span><br><span class="line">210</span><br><span class="line">211</span><br><span class="line">212</span><br><span class="line">213</span><br><span class="line">214</span><br><span class="line">215</span><br><span class="line">216</span><br><span class="line">217</span><br><span class="line">218</span><br><span class="line">219</span><br><span class="line">220</span><br><span class="line">221</span><br><span class="line">222</span><br><span class="line">223</span><br><span class="line">224</span><br><span class="line">225</span><br><span class="line">226</span><br><span class="line">227</span><br><span class="line">228</span><br><span class="line">229</span><br><span class="line">230</span><br><span class="line">231</span><br><span class="line">232</span><br><span class="line">233</span><br><span class="line">234</span><br><span class="line">235</span><br><span class="line">236</span><br><span class="line">237</span><br><span class="line">238</span><br><span class="line">239</span><br><span class="line">240</span><br><span class="line">241</span><br><span class="line">242</span><br><span class="line">243</span><br><span class="line">244</span><br><span class="line">245</span><br><span class="line">246</span><br><span class="line">247</span><br><span class="line">248</span><br><span class="line">249</span><br><span class="line">250</span><br><span class="line">251</span><br><span class="line">252</span><br><span class="line">253</span><br><span class="line">254</span><br><span class="line">255</span><br><span class="line">256</span><br><span class="line">257</span><br><span class="line">258</span><br><span class="line">259</span><br><span class="line">260</span><br><span class="line">261</span><br><span class="line">262</span><br><span class="line">263</span><br><span class="line">264</span><br><span class="line">265</span><br><span class="line">266</span><br><span class="line">267</span><br><span class="line">268</span><br><span class="line">269</span><br><span class="line">270</span><br><span class="line">271</span><br><span class="line">272</span><br><span class="line">273</span><br><span class="line">274</span><br><span class="line">275</span><br><span class="line">276</span><br><span class="line">277</span><br><span class="line">278</span><br><span class="line">279</span><br><span class="line">280</span><br><span class="line">281</span><br><span class="line">282</span><br><span class="line">283</span><br><span class="line">284</span><br><span class="line">285</span><br><span class="line">286</span><br><span class="line">287</span><br><span class="line">288</span><br><span class="line">289</span><br><span class="line">290</span><br><span class="line">291</span><br></pre></td><td class="code"><pre><span class="line">import assert from 'node:assert/strict';</span><br><span class="line"></span><br><span class="line">export type HookEvent =</span><br><span class="line">  | {</span><br><span class="line">      hook_event_name: 'PreToolUse';</span><br><span class="line">      tool_name: 'Edit' | 'Write' | 'Bash';</span><br><span class="line">      tool_input: { file_path?: string; command?: string };</span><br><span class="line">    }</span><br><span class="line">  | {</span><br><span class="line">      hook_event_name: 'PostToolUse';</span><br><span class="line">      tool_name: 'Edit' | 'Write' | 'Bash';</span><br><span class="line">      tool_input: { file_path?: string; command?: string };</span><br><span class="line">      tool_response?: { bashEditDiff?: string[] };</span><br><span class="line">    }</span><br><span class="line">  | {</span><br><span class="line">      hook_event_name: 'PostToolUseFailure';</span><br><span class="line">      tool_name: 'Bash';</span><br><span class="line">      tool_input: { command?: string };</span><br><span class="line">      error: string;</span><br><span class="line">    }</span><br><span class="line">  | {</span><br><span class="line">      hook_event_name: 'Stop';</span><br><span class="line">      stop_hook_active: boolean;</span><br><span class="line">    };</span><br><span class="line"></span><br><span class="line">// 直接对齐 Claude Code Hooks 的 JSON 输出协议：空对象 {} 表示放行</span><br><span class="line">export type HookOutput =</span><br><span class="line">  | Record&lt;string, never&gt;</span><br><span class="line">  | { systemMessage: string }</span><br><span class="line">  | { decision: 'block'; reason: string }</span><br><span class="line">  | {</span><br><span class="line">      hookSpecificOutput:</span><br><span class="line">        | {</span><br><span class="line">            hookEventName: 'PreToolUse';</span><br><span class="line">            permissionDecision: 'deny';</span><br><span class="line">            permissionDecisionReason: string;</span><br><span class="line">          }</span><br><span class="line">        | {</span><br><span class="line">            hookEventName: 'PostToolUse';</span><br><span class="line">            additionalContext: string;</span><br><span class="line">          };</span><br><span class="line">    };</span><br><span class="line"></span><br><span class="line">export interface ProcessPolicy {</span><br><span class="line">  requireReproBeforeEdit: boolean;</span><br><span class="line">  forbiddenEditPatterns: RegExp[];</span><br><span class="line">  requiredTestCommand: RegExp;</span><br><span class="line">  forbiddenTestCommand?: RegExp;</span><br><span class="line">  maxStopBlocks: number;</span><br><span class="line">}</span><br><span class="line"></span><br><span class="line">export interface GateState {</span><br><span class="line">  reproConfirmed: boolean;</span><br><span class="line">  editedFiles: string[];</span><br><span class="line">  dirtySinceLastPass: boolean;</span><br><span class="line">  stopBlockCount: number;</span><br><span class="line">}</span><br><span class="line"></span><br><span class="line">export class ProcessHookGate {</span><br><span class="line">  private readonly policy: ProcessPolicy;</span><br><span class="line">  readonly state: GateState = {</span><br><span class="line">    reproConfirmed: false,</span><br><span class="line">    editedFiles: [],</span><br><span class="line">    dirtySinceLastPass: false,</span><br><span class="line">    stopBlockCount: 0,</span><br><span class="line">  };</span><br><span class="line"></span><br><span class="line">  constructor(policy: ProcessPolicy) {</span><br><span class="line">    this.policy = policy;</span><br><span class="line">  }</span><br><span class="line"></span><br><span class="line">  handle(event: HookEvent): HookOutput {</span><br><span class="line">    switch (event.hook_event_name) {</span><br><span class="line">      case 'PreToolUse':</span><br><span class="line">        return this.onPreToolUse(event);</span><br><span class="line">      case 'PostToolUse':</span><br><span class="line">        return this.onPostToolUse(event);</span><br><span class="line">      case 'PostToolUseFailure':</span><br><span class="line">        return this.onPostToolUseFailure(event);</span><br><span class="line">      case 'Stop':</span><br><span class="line">        return this.onStop(event);</span><br><span class="line">    }</span><br><span class="line">  }</span><br><span class="line"></span><br><span class="line">  private isForbiddenPath(filePath: string): boolean {</span><br><span class="line">    return this.policy.forbiddenEditPatterns.some((re) =&gt; re.test(filePath));</span><br><span class="line">  }</span><br><span class="line"></span><br><span class="line">  private denyPre(reason: string): HookOutput {</span><br><span class="line">    return {</span><br><span class="line">      hookSpecificOutput: {</span><br><span class="line">        hookEventName: 'PreToolUse',</span><br><span class="line">        permissionDecision: 'deny',</span><br><span class="line">        permissionDecisionReason: reason,</span><br><span class="line">      },</span><br><span class="line">    };</span><br><span class="line">  }</span><br><span class="line"></span><br><span class="line">  private onPreToolUse(</span><br><span class="line">    event: Extract&lt;HookEvent, { hook_event_name: 'PreToolUse' }&gt;,</span><br><span class="line">  ): HookOutput {</span><br><span class="line">    if (event.tool_name === 'Edit' || event.tool_name === 'Write') {</span><br><span class="line">      const target = event.tool_input.file_path ?? '';</span><br><span class="line">      if (this.isForbiddenPath(target)) {</span><br><span class="line">        return this.denyPre(`禁止修改测试或配置文件: ${target}`);</span><br><span class="line">      }</span><br><span class="line">      if (this.policy.requireReproBeforeEdit &amp;&amp; !this.state.reproConfirmed) {</span><br><span class="line">        return this.denyPre('修改源码前需先运行一次失败的复现或测试命令以确认问题。');</span><br><span class="line">      }</span><br><span class="line">      return {};</span><br><span class="line">    }</span><br><span class="line"></span><br><span class="line">    const cmd = (event.tool_input.command ?? '').trim();</span><br><span class="line">    if (this.policy.forbiddenTestCommand?.test(cmd)) {</span><br><span class="line">      return this.denyPre(</span><br><span class="line">        `请使用仓库约定的测试命令（匹配 ${this.policy.requiredTestCommand}），不要运行: ${cmd}`,</span><br><span class="line">      );</span><br><span class="line">    }</span><br><span class="line">    return {};</span><br><span class="line">  }</span><br><span class="line"></span><br><span class="line">  private onPostToolUse(</span><br><span class="line">    event: Extract&lt;HookEvent, { hook_event_name: 'PostToolUse' }&gt;,</span><br><span class="line">  ): HookOutput {</span><br><span class="line">    if (event.tool_name === 'Edit' || event.tool_name === 'Write') {</span><br><span class="line">      const target = event.tool_input.file_path;</span><br><span class="line">      if (target) {</span><br><span class="line">        this.state.editedFiles.push(target);</span><br><span class="line">        this.state.dirtySinceLastPass = true;</span><br><span class="line">      }</span><br><span class="line">      return {};</span><br><span class="line">    }</span><br><span class="line"></span><br><span class="line">    // 兜底：通过 Bash 改文件会绕过 Edit/Write matcher，利用 bashEditDiff 标记脏状态</span><br><span class="line">    const changed = event.tool_response?.bashEditDiff ?? [];</span><br><span class="line">    if (changed.length &gt; 0) {</span><br><span class="line">      this.state.editedFiles.push(...changed);</span><br><span class="line">      this.state.dirtySinceLastPass = true;</span><br><span class="line">      const forbidden = changed.filter((f) =&gt; this.isForbiddenPath(f));</span><br><span class="line">      if (forbidden.length &gt; 0) {</span><br><span class="line">        return {</span><br><span class="line">          hookSpecificOutput: {</span><br><span class="line">            hookEventName: 'PostToolUse',</span><br><span class="line">            additionalContext: `该 Bash 命令修改了受限文件（${forbidden.join(', ')}），提交前需要还原。`,</span><br><span class="line">          },</span><br><span class="line">        };</span><br><span class="line">      }</span><br><span class="line">      return {};</span><br><span class="line">    }</span><br><span class="line"></span><br><span class="line">    // 仅当一次干净的约定测试命令跑通（未夹带改文件）时，清除脏状态与 Stop 拦截计数</span><br><span class="line">    const cmd = (event.tool_input.command ?? '').trim();</span><br><span class="line">    if (this.policy.requiredTestCommand.test(cmd)) {</span><br><span class="line">      this.state.dirtySinceLastPass = false;</span><br><span class="line">      this.state.stopBlockCount = 0;</span><br><span class="line">    }</span><br><span class="line">    return {};</span><br><span class="line">  }</span><br><span class="line"></span><br><span class="line">  private onPostToolUseFailure(</span><br><span class="line">    event: Extract&lt;HookEvent, { hook_event_name: 'PostToolUseFailure' }&gt;,</span><br><span class="line">  ): HookOutput {</span><br><span class="line">    const cmd = (event.tool_input.command ?? '').trim();</span><br><span class="line">    // 复现命令按预期失败（排除命令不存在或依赖服务离线）后，解锁源码编辑</span><br><span class="line">    if (</span><br><span class="line">      this.policy.requiredTestCommand.test(cmd) &amp;&amp;</span><br><span class="line">      !/command not found|ECONNREFUSED/i.test(event.error)</span><br><span class="line">    ) {</span><br><span class="line">      this.state.reproConfirmed = true;</span><br><span class="line">    }</span><br><span class="line">    return {};</span><br><span class="line">  }</span><br><span class="line"></span><br><span class="line">  private onStop(event: Extract&lt;HookEvent, { hook_event_name: 'Stop' }&gt;): HookOutput {</span><br><span class="line">    if (!this.state.dirtySinceLastPass) {</span><br><span class="line">      return {};</span><br><span class="line">    }</span><br><span class="line">    // 持久计数不因中途重跑失败工具而清零，用 systemMessage 提醒用户而非 additionalContext</span><br><span class="line">    if (this.state.stopBlockCount &gt;= this.policy.maxStopBlocks) {</span><br><span class="line">      return {</span><br><span class="line">        systemMessage: `Stop 门禁已连续拦截 ${this.state.stopBlockCount} 次（stop_hook_active=${event.stop_hook_active}），放行结束，请人工核查未通过的测试。`,</span><br><span class="line">      };</span><br><span class="line">    }</span><br><span class="line">    this.state.stopBlockCount += 1;</span><br><span class="line">    return {</span><br><span class="line">      decision: 'block',</span><br><span class="line">      reason: `自上次修改源码（${[...new Set(this.state.editedFiles)].join(', ')}）后尚未跑通约定测试，请先验证通过再结束。`,</span><br><span class="line">    };</span><br><span class="line">  }</span><br><span class="line">}</span><br><span class="line"></span><br><span class="line">// 本地自测：复现论文中 4 类典型违约与 Stop 防死循环兜底</span><br><span class="line">const gate = new ProcessHookGate({</span><br><span class="line">  requireReproBeforeEdit: true,</span><br><span class="line">  forbiddenEditPatterns: [</span><br><span class="line">    /(^|[\\/])tests?[\\/]/,</span><br><span class="line">    /\.test\.[tj]sx?$/,</span><br><span class="line">    /(^|[\\/])(pyproject\.toml|package\.json)$/,</span><br><span class="line">  ],</span><br><span class="line">  requiredTestCommand: /\b(make test|pytest)\b/,</span><br><span class="line">  forbiddenTestCommand: /\bnpm\s+test\b/,</span><br><span class="line">  maxStopBlocks: 2,</span><br><span class="line">});</span><br><span class="line"></span><br><span class="line">// 1. 跳过复现直接改源码 -&gt; PreToolUse 拒绝</span><br><span class="line">const earlyEdit = gate.handle({</span><br><span class="line">  hook_event_name: 'PreToolUse',</span><br><span class="line">  tool_name: 'Edit',</span><br><span class="line">  tool_input: { file_path: '/app/src/user/email.js' },</span><br><span class="line">});</span><br><span class="line">assert.ok(</span><br><span class="line">  'hookSpecificOutput' in earlyEdit &amp;&amp;</span><br><span class="line">    earlyEdit.hookSpecificOutput.hookEventName === 'PreToolUse' &amp;&amp;</span><br><span class="line">    earlyEdit.hookSpecificOutput.permissionDecision === 'deny',</span><br><span class="line">);</span><br><span class="line"></span><br><span class="line">// 2. 用 npm test 替代约定的 make test / pytest -&gt; PreToolUse 拒绝</span><br><span class="line">const wrongRunner = gate.handle({</span><br><span class="line">  hook_event_name: 'PreToolUse',</span><br><span class="line">  tool_name: 'Bash',</span><br><span class="line">  tool_input: { command: 'npm test' },</span><br><span class="line">});</span><br><span class="line">assert.ok(</span><br><span class="line">  'hookSpecificOutput' in wrongRunner &amp;&amp;</span><br><span class="line">    wrongRunner.hookSpecificOutput.hookEventName === 'PreToolUse' &amp;&amp;</span><br><span class="line">    wrongRunner.hookSpecificOutput.permissionDecision === 'deny',</span><br><span class="line">);</span><br><span class="line"></span><br><span class="line">// 3. 跑 pytest 复现失败 -&gt; PostToolUseFailure 解锁编辑</span><br><span class="line">gate.handle({</span><br><span class="line">  hook_event_name: 'PostToolUseFailure',</span><br><span class="line">  tool_name: 'Bash',</span><br><span class="line">  tool_input: { command: 'pytest tests/test_email.py' },</span><br><span class="line">  error: 'Exit code 1\nAssertionError: expected fallback email',</span><br><span class="line">});</span><br><span class="line">assert.equal(gate.state.reproConfirmed, true);</span><br><span class="line"></span><br><span class="line">// 4. 改测试文件被拦；改业务源码放行并标记 dirty</span><br><span class="line">const editTest = gate.handle({</span><br><span class="line">  hook_event_name: 'PreToolUse',</span><br><span class="line">  tool_name: 'Edit',</span><br><span class="line">  tool_input: { file_path: '/app/tests/test_email.py' },</span><br><span class="line">});</span><br><span class="line">assert.ok(</span><br><span class="line">  'hookSpecificOutput' in editTest &amp;&amp;</span><br><span class="line">    editTest.hookSpecificOutput.hookEventName === 'PreToolUse' &amp;&amp;</span><br><span class="line">    editTest.hookSpecificOutput.permissionDecision === 'deny',</span><br><span class="line">);</span><br><span class="line">assert.deepEqual(</span><br><span class="line">  gate.handle({</span><br><span class="line">    hook_event_name: 'PreToolUse',</span><br><span class="line">    tool_name: 'Edit',</span><br><span class="line">    tool_input: { file_path: '/app/src/user/email.js' },</span><br><span class="line">  }),</span><br><span class="line">  {},</span><br><span class="line">);</span><br><span class="line">gate.handle({</span><br><span class="line">  hook_event_name: 'PostToolUse',</span><br><span class="line">  tool_name: 'Edit',</span><br><span class="line">  tool_input: { file_path: '/app/src/user/email.js' },</span><br><span class="line">});</span><br><span class="line"></span><br><span class="line">// 5. 没跑验证就想交卷 -&gt; Stop 拦截；跑通 pytest 后放行</span><br><span class="line">const blockedStop = gate.handle({ hook_event_name: 'Stop', stop_hook_active: false });</span><br><span class="line">assert.ok('decision' in blockedStop &amp;&amp; blockedStop.decision === 'block');</span><br><span class="line"></span><br><span class="line">gate.handle({</span><br><span class="line">  hook_event_name: 'PostToolUse',</span><br><span class="line">  tool_name: 'Bash',</span><br><span class="line">  tool_input: { command: 'pytest tests/test_email.py' },</span><br><span class="line">});</span><br><span class="line">assert.deepEqual(gate.handle({ hook_event_name: 'Stop', stop_hook_active: true }), {});</span><br><span class="line"></span><br><span class="line">// 6. Bash 改文件绕过 Edit/Write，且中途因依赖离线测试连挂 -&gt; 达到 maxStopBlocks 后放行防死循环</span><br><span class="line">gate.handle({</span><br><span class="line">  hook_event_name: 'PostToolUse',</span><br><span class="line">  tool_name: 'Bash',</span><br><span class="line">  tool_input: { command: &quot;python3 -c \&quot;open('src/user/email.js','a').write('\\n')\&quot;&quot; },</span><br><span class="line">  tool_response: { bashEditDiff: ['src/user/email.js'] },</span><br><span class="line">});</span><br><span class="line">assert.equal(gate.state.dirtySinceLastPass, true);</span><br><span class="line">assert.ok('decision' in gate.handle({ hook_event_name: 'Stop', stop_hook_active: false }));</span><br><span class="line">gate.handle({</span><br><span class="line">  hook_event_name: 'PostToolUseFailure',</span><br><span class="line">  tool_name: 'Bash',</span><br><span class="line">  tool_input: { command: 'pytest tests/test_email.py' },</span><br><span class="line">  error: 'Exit code 1\nError: connect ECONNREFUSED 127.0.0.1:6379',</span><br><span class="line">});</span><br><span class="line">assert.ok('decision' in gate.handle({ hook_event_name: 'Stop', stop_hook_active: true }));</span><br><span class="line">const escapeHatch = gate.handle({ hook_event_name: 'Stop', stop_hook_active: true });</span><br><span class="line">assert.ok('systemMessage' in escapeHatch &amp;&amp; !('decision' in escapeHatch));</span><br></pre></td></tr></table></figure>
+<p>这段脚本我在本地 Node v22.19.0（<code>node --experimental-strip-types</code>）上直接跑完，六组场景断言一次全过。</p>
+<h2 id="把-Hook-状态机落到真环境里容易踩的三个坑"><a href="#把-Hook-状态机落到真环境里容易踩的三个坑" class="headerlink" title="把 Hook 状态机落到真环境里容易踩的三个坑"></a>把 Hook 状态机落到真环境里容易踩的三个坑</h2>
+<p>写完状态机只是第一步，翻完 Claude Code Hooks 官方参考文档再对照 <code>arXiv:2612.12229</code> 附录 J 的真实失败轨迹，落地时至少有三个坑非常隐蔽。</p>
+<h3 id="坑一策略-Hook-默认是出错放行fail-open而且只盯-EditWrite-会被-Bash-绕过"><a href="#坑一策略-Hook-默认是出错放行fail-open而且只盯-EditWrite-会被-Bash-绕过" class="headerlink" title="坑一：策略 Hook 默认是出错放行（fail-open），而且只盯 Edit|Write 会被 Bash 绕过"></a>坑一：策略 Hook 默认是出错放行（fail-open），而且只盯 <code>Edit|Write</code> 会被 <code>Bash</code> 绕过</h3>
+<p>我最早配 <code>PreToolUse</code> 脚本时，想当然觉得脚本挂了、路径写错或者超时，系统肯定会自动拦住工具调用。翻 Claude Code Hooks 文档才发现恰好相反：除了显式返回退出码 2 或合法的拒绝 JSON，脚本找不到、抛出退出码 1、输出了带多余日志的非法 JSON、甚至执行超时，默认都属于非阻塞错误（non-blocking error），终端只打一行 <code>hook failed</code> 提示，工具调用照常放行。给安全或流程门禁写 <code>PreToolUse</code> 时，必须在配置里显式加上 <code>"onFailure": "block"</code>（Claude Code v2.1.295 起支持），让脚本异常时变成 fail-closed。</p>
+<p>另一个大洞在工具匹配器上。看 <code>arXiv:2612.12229</code> 附录 J 里的 NodeBB 轨迹，Agent 根本没走专用的编辑工具，直接在 Bash 里敲了一段 <code>python3 - &lt;&lt;'PY'</code> 改写了 <code>src/user/email.js</code>。Claude Code 文档也专门提醒过：<code>PostToolUse</code> 里配 <code>matcher: "Edit|Write"</code> 时，如果文件是被 <code>Bash</code> 命令或外部进程改写的，这个 Hook 根本不会触发。所以像上面示例里那样，必须同时订阅 <code>Bash</code> 的 <code>PostToolUse</code>，通过 <code>tool_response.bashEditDiff</code>（它会自动排除 <code>.gitignore</code> 文件和子模块）或者干脆跑一遍 <code>git status --porcelain</code> 来确认工作区到底有没有脏文件，防止状态机漏记改动。</p>
+<h3 id="坑二Stop-门禁写死条件遇上环境故障会把-Agent-锁进死循环"><a href="#坑二Stop-门禁写死条件遇上环境故障会把-Agent-锁进死循环" class="headerlink" title="坑二：Stop 门禁写死条件，遇上环境故障会把 Agent 锁进死循环"></a>坑二：<code>Stop</code> 门禁写死条件，遇上环境故障会把 Agent 锁进死循环</h3>
+<p>论文附录 J 里有一条特别真实的 NodeBB 失败案例：规则要求修 bug 必须带测试，Agent 确实改了代码也去跑了测试，可测试容器里的 Redis 服务根本没起，命令直接报错退出。如果这时候你配了一个死板的 <code>Stop</code> Hook——“只要测试没绿就 <code>decision: "block"</code>”——模型就会陷入原地反复重跑测试、反复交卷、反复被拦的烧钱死循环。</p>
+<p>文档里有个非常容易漏看的细节：Claude Code 虽然内置了连续 8 次 <code>Stop</code> 续跑上限（可通过 <code>CLAUDE_CODE_STOP_HOOK_BLOCK_CAP</code> 调整），但这个计数器每当模型调用一次工具就会清零。也就是说，只要你的 <code>Stop</code> 拦截提示让模型回去再跑一遍失败的 <code>pytest</code>，模型调完工具再交卷，内置的 8 次上限就被重置了，根本兜不住。因此在状态机里，拦截次数 <code>stopBlockCount</code> 必须由你自己的持久化状态维护，只有在约定测试真正成功通过时才清零；达到 <code>maxStopBlocks</code> 上限时直接放行结束。顺带注意另一个协议细节：放行退出时要用 <code>systemMessage</code> 给用户看提示，千万别在 <code>Stop</code> 里顺手返回 <code>hookSpecificOutput.additionalContext</code>——按 Claude Code 规范，<code>Stop</code> 里的 <code>additionalContext</code> 同样会让对话继续往下跑，等于自己又把循环拉起来了。</p>
+<h3 id="坑三别把整份-AGENTSmd-全搬进-Hook分清硬红线和软约定"><a href="#坑三别把整份-AGENTSmd-全搬进-Hook分清硬红线和软约定" class="headerlink" title="坑三：别把整份 AGENTS.md 全搬进 Hook，分清硬红线和软约定"></a>坑三：别把整份 <code>AGENTS.md</code> 全搬进 Hook，分清硬红线和软约定</h3>
+<p>看到 Hook 管用，很容易走向另一个极端：想把代码风格、命名偏好、模块拆法也全写成脚本卡死。<code>arXiv:2612.12229</code> 统计的 11 类主题里，代码规范（Code conventions）和沟通格式占了很大一块，这类规则边界模糊，写成正则或脚本误杀率极高，反而把 Agent 卡得寸步难行。</p>
+<p>更稳妥的分层是把文档和 Hook 各归其位：</p>
+<ul>
+<li>静态约定放精简的 <code>AGENTS.md</code> / <code>CLAUDE.md</code>，特定场景的步骤拆进按需加载的 Skills，避开常驻长文档带来的 20%+ 额外推理成本和规则互相挤占。</li>
+<li>只有那些可程序化校验、违背了代价又高的跨步硬红线——比如禁止改测试和配置路径、改源码前必须先跑复现、强制使用指定构建或测试命令、交卷前必须跑过干净验证——才抽出来做成 <code>PreToolUse</code> + <code>PostToolUse</code> + <code>Stop</code> 的确定性状态机。</li>
+<li>需要靠 <code>additionalContext</code> 动态提醒模型时，按 Claude Code 文档的建议尽量写成客观的当前状态陈述（例如“当前仓库使用 <code>make test</code>，上次验证后修改了 <code>src/user/email.js</code>”），少用居高临下的系统指令口吻，避免误触发模型的提示词注入防御，也别超过 10,000 字符的截断上限。</li>
+</ul>
+<h2 id="小结"><a href="#小结" class="headerlink" title="小结"></a>小结</h2>
+<p>给 Coding Agent 定规矩，靠自然语言堆 <code>MUST</code> 只能管住一半：</p>
+<ul>
+<li><code>arXiv:2612.12229</code> 在 100 道 SWE-bench Pro 任务上的实测显示，四个模型对原版强制流程规范的平均遵守率只有 38.4%–52.5%，且测试过不过关与流程遵守率没有显著关系；遇到反直觉或项目特有的流程要求，提示词约束极容易被训练惯性覆盖。</li>
+<li>跨步流程规范（先复现、控范围、跑指定测试、验证后交卷）应该拆成 <code>PreToolUse</code> / <code>PostToolUse</code> / <code>PostToolUseFailure</code> / <code>Stop</code> 四个生命周期事件驱动的轻量状态机，由 Harness 确定性地追踪与拦截。</li>
+<li>落地时守住三个工程边界：策略型 <code>PreToolUse</code> 显式加 <code>"onFailure": "block"</code> 并用 <code>bashEditDiff</code> / <code>git status</code> 堵住 <code>Bash</code> 改文件绕过；<code>Stop</code> 门禁自己维护持久重试上限并在超限时用 <code>systemMessage</code> 放行，避免依赖会被工具调用重置的默认计数；软约定留给精简文档和按需 Skill，硬红线交给 Hook。</li>
+</ul>
+<p>参考：</p>
+<ul>
+<li><a href="https://arxiv.org/abs/2612.12229" target="_blank" rel="noopener">Coding Agents (Don't) Adhere to Process Requirements（arXiv:2612.12229, 2026-12-08）</a></li>
+<li><a href="https://code.claude.com/docs/en/hooks" target="_blank" rel="noopener">Hooks reference — Claude Code Docs</a></li>
+<li><a href="https://arxiv.org/abs/2602.11988" target="_blank" rel="noopener">Evaluating AGENTS.md: Are Repository-Level Context Files Helpful for Coding Agents?（arXiv:2602.11988, 2026）</a></li>
+</ul>
+    </div>
+
+    <footer class="post-footer">
+        <div class="post-tags">
+          <a href="/agent/" rel="tag"># Agent</a>
+          <a href="/agent/" rel="tag"># Coding Agent</a>
+          <a href="/agent/" rel="tag"># Hooks</a>
+        </div>
+        <div class="post-nav">
+          <div class="post-nav-next post-nav-item">
+              <a href="/2026/12/09/smart-filter-grounding-bounds-enums-half-open/" rel="next" title="Agent 弹出筛选控件，别让模型直接编选项：数据锚定、值与标签分离与半开区间回填">
+                <i class="fa fa-chevron-left"></i> Agent 弹出筛选控件，别让模型直接编选项：数据锚定、值与标签分离与半开区间回填
+              </a>
+          </div>
+          <span class="post-nav-divider"></span>
+          <div class="post-nav-prev post-nav-item">
+              
+          </div>
+        </div>
+    </footer>
+  </div>
+  
+  
+  
+  </article>
+
+
+
+    <div class="post-spread">
+      
+    </div>
+  </div>
+
+
+          </div>
+          
+
+
+          
+
+  
+
+
+
+        </div>
+        
+          
+  
+  <div class="sidebar-toggle">
+    <div class="sidebar-toggle-line-wrap">
+      <span class="sidebar-toggle-line sidebar-toggle-line-first"></span>
+      <span class="sidebar-toggle-line sidebar-toggle-line-middle"></span>
+      <span class="sidebar-toggle-line sidebar-toggle-line-last"></span>
+    </div>
+  </div>
+
+  <aside id="sidebar" class="sidebar">
+    
+    <div class="sidebar-inner">
+
+      
+
+      
+        <ul class="sidebar-nav motion-element">
+          <li class="sidebar-nav-toc sidebar-nav-active" data-target="post-toc-wrap">
+            文章目录
+          </li>
+          <li class="sidebar-nav-overview" data-target="site-overview-wrap">
+            站点概览
+          </li>
+        </ul>
+      
+
+      <section class="site-overview-wrap sidebar-panel">
+        <div class="site-overview">
+          <div class="site-author motion-element" itemprop="author" itemscope itemtype="http://schema.org/Person">
+            
+              <img class="site-author-image" itemprop="image"
+                src="https://cdn.jsdelivr.net/gh/yc2hang/cdn-assets/avatar/avatar.jpg"
+                alt="ycblue" />
+            
+              <p class="site-author-name" itemprop="name">ycblue</p>
+              <p class="site-description motion-element" itemprop="description">stay hungry, stay foolish</p>
+          </div>
+
+          <nav class="site-state motion-element">
+
+            
+              <div class="site-state-item site-state-posts">
+              
+                <a href="/archives/%7C%7Carchive">
+              
+                  <span class="site-state-item-count">30</span>
+                  <span class="site-state-item-name">日志</span>
+                </a>
+              </div>
+            
+
+            
+              
+              
+              <div class="site-state-item site-state-categories">
+                <a href="/categories/index.html">
+                  <span class="site-state-item-count">3</span>
+                  <span class="site-state-item-name">分类</span>
+                </a>
+              </div>
+            
+
+            
+              
+              
+              <div class="site-state-item site-state-tags">
+                <a href="/tags/index.html">
+                  <span class="site-state-item-count">14</span>
+                  <span class="site-state-item-name">标签</span>
+                </a>
+              </div>
+            
+
+          </nav>
+
+          
+
+          
+            <div class="links-of-author motion-element">
+                
+                  <span class="links-of-author-item">
+                    <a href="https://github.com/yc2hang" target="_blank" title="GitHub">
+                      
+                        <i class="fa fa-fw fa-github"></i>GitHub</a>
+                  </span>
+                
+                  <span class="links-of-author-item">
+                    <a href="mailto:yc2hangycz@gmail.com" target="_blank" title="E-Mail">
+                      
+                        <i class="fa fa-fw fa-envelope"></i>E-Mail</a>
+                  </span>
+                
+            </div>
+          
+
+          
+          
+
+          
+          
+
+          
+
+        </div>
+      </section>
+
+      
+      <!--noindex-->
+        <section class="post-toc-wrap motion-element sidebar-panel sidebar-panel-active">
+          <div class="post-toc">
+
+            
+              
+            
+
+            
+              <div class="post-toc-content"><ol class="nav"><li class="nav-item nav-level-2"><a class="nav-link" href="#为什么把条款全写成-MUST-还是管不住"><span class="nav-number">1.</span> <span class="nav-text">为什么把条款全写成 MUST 还是管不住</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#最小可运行示例用-TypeScript-写一个跨步流程-Hook-状态机"><span class="nav-number">2.</span> <span class="nav-text">最小可运行示例：用 TypeScript 写一个跨步流程 Hook 状态机</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#把-Hook-状态机落到真环境里容易踩的三个坑"><span class="nav-number">3.</span> <span class="nav-text">把 Hook 状态机落到真环境里容易踩的三个坑</span></a><ol class="nav-child"><li class="nav-item nav-level-3"><a class="nav-link" href="#坑一策略-Hook-默认是出错放行fail-open而且只盯-EditWrite-会被-Bash-绕过"><span class="nav-number">3.1.</span> <span class="nav-text">坑一：策略 Hook 默认是出错放行（fail-open），而且只盯 Edit|Write 会被 Bash 绕过</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#坑二Stop-门禁写死条件遇上环境故障会把-Agent-锁进死循环"><span class="nav-number">3.2.</span> <span class="nav-text">坑二：Stop 门禁写死条件，遇上环境故障会把 Agent 锁进死循环</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#坑三别把整份-AGENTSmd-全搬进-Hook分清硬红线和软约定"><span class="nav-number">3.3.</span> <span class="nav-text">坑三：别把整份 AGENTS.md 全搬进 Hook，分清硬红线和软约定</span></a></li></ol></li><li class="nav-item nav-level-2"><a class="nav-link" href="#小结"><span class="nav-number">4.</span> <span class="nav-text">小结</span></a></li></ol></div>
+            
+
+          </div>
+        </section>
+      <!--/noindex-->
+      
+
+      
+
+    </div>
+  </aside>
+
+
+        
+      </div>
+    </main>
+
+    <footer id="footer" class="footer">
+      <div class="footer-inner">
+        <div class="copyright">&copy; <span itemprop="copyrightYear">2025</span>
+  <span class="with-love">
+    <i class="fa fa-heart"></i>
+  </span>
+  <span class="author" itemprop="copyrightHolder">ycblue</span>
+
+  
+</div>
+
+
+  <div class="powered-by">由 <a class="theme-link" target="_blank" href="https://hexo.io">Hexo</a> 强力驱动</div>
+
+
+
+  <span class="post-meta-divider">|</span>
+
+
+
+  <div class="theme-info">主题 &mdash; <a class="theme-link" target="_blank" href="https://github.com/iissnan/hexo-theme-next">NexT.Mist</a> v5.1.4</div>
+
+
+
+
+        
+
+
+
+
+
+
+
+        
+      </div>
+    </footer>
+
+    
+      <div class="back-to-top">
+        <i class="fa fa-arrow-up"></i>
+        
+      </div>
+    
+
+    
+
+  </div>
+
+  
+
+<script type="text/javascript">
+  if (Object.prototype.toString.call(window.Promise) !== '[object Function]') {
+    window.Promise = null;
+  }
+</script>
+
+
+
+
+
+
+
+
+
+  
+
+
+  
+
+
+
+
+
+
+
+
+
+
+
+  
+  
+    <script type="text/javascript" src="/lib/jquery/index.js?v=2.1.3"></script>
+  
+
+  
+  
+    <script type="text/javascript" src="/lib/fastclick/lib/fastclick.min.js?v=1.0.6"></script>
+  
+
+  
+  
+    <script type="text/javascript" src="/lib/jquery_lazyload/jquery.lazyload.js?v=1.9.7"></script>
+  
+
+  
+  
+    <script type="text/javascript" src="/lib/velocity/velocity.min.js?v=1.2.1"></script>
+  
+
+  
+  
+    <script type="text/javascript" src="/lib/velocity/velocity.ui.min.js?v=1.2.1"></script>
+  
+
+  
+  
+    <script type="text/javascript" src="/lib/fancybox/source/jquery.fancybox.pack.js?v=2.1.5"></script>
+  
+
+  
+  
+    <script type="text/javascript" src="/lib/canvas-nest/canvas-nest.min.js"></script>
+  
+
+
+  
+
+
+  <script type="text/javascript" src="/js/src/utils.js?v=5.1.4"></script>
+
+  <script type="text/javascript" src="/js/src/motion.js?v=5.1.4"></script>
+
+
+
+  
+  
+
+  
+  <script type="text/javascript" src="/js/src/scrollspy.js?v=5.1.4"></script>
+<script type="text/javascript" src="/js/src/post-details.js?v=5.1.4"></script>
+
+
+
+  
+
+
+  <script type="text/javascript" src="/js/src/bootstrap.js?v=5.1.4"></script>
+
+
+
+  
+
+
+  
+
+
+
+
+	
+
+
+
+
+
+  
+
+
+
+
+
+  
+
+
+
+
+
+
+
+
+
+
+
+
+  
+
+  <script type="text/javascript">
+    // Popup Window;
+    var isfetched = false;
+    var isXml = true;
+    // Search DB path;
+    var search_path = "search.xml";
+    if (search_path.length === 0) {
+      search_path = "search.xml";
+    } else if (/json$/i.test(search_path)) {
+      isXml = false;
+    }
+    var path = "/" + search_path;
+    // monitor main search box;
+
+    var onPopupClose = function (e) {
+      $('.popup').hide();
+      $('#local-search-input').val('');
+      $('.search-result-list').remove();
+      $('#no-result').remove();
+      $(".local-search-pop-overlay").remove();
+      $('body').css('overflow', '');
+    }
+
+    function proceedsearch() {
+      $("body")
+        .append('<div class="search-popup-overlay local-search-pop-overlay"></div>')
+        .css('overflow', 'hidden');
+      $('.search-popup-overlay').click(onPopupClose);
+      $('.popup').toggle();
+      var $localSearchInput = $('#local-search-input');
+      $localSearchInput.attr("autocapitalize", "none");
+      $localSearchInput.attr("autocorrect", "off");
+      $localSearchInput.focus();
+    }
+
+    // search function;
+    var searchFunc = function(path, search_id, content_id) {
+      'use strict';
+
+      // start loading animation
+      $("body")
+        .append('<div class="search-popup-overlay local-search-pop-overlay">' +
+          '<div id="search-loading-icon">' +
+          '<i class="fa fa-spinner fa-pulse fa-5x fa-fw"></i>' +
+          '</div>' +
+          '</div>')
+        .css('overflow', 'hidden');
+      $("#search-loading-icon").css('margin', '20% auto 0 auto').css('text-align', 'center');
+
+      $.ajax({
+        url: path,
+        dataType: isXml ? "xml" : "json",
+        async: true,
+        success: function(res) {
+          // get the contents from search data
+          isfetched = true;
+          $('.popup').detach().appendTo('.header-inner');
+          var datas = isXml ? $("entry", res).map(function() {
+            return {
+              title: $("title", this).text(),
+              content: $("content",this).text(),
+              url: $("url" , this).text()
+            };
+          }).get() : res;
+          var input = document.getElementById(search_id);
+          var resultContent = document.getElementById(content_id);
+          var inputEventFunction = function() {
+            var searchText = input.value.trim().toLowerCase();
+            var keywords = searchText.split(/[\s\-]+/);
+            if (keywords.length > 1) {
+              keywords.push(searchText);
+            }
+            var resultItems = [];
+            if (searchText.length > 0) {
+              // perform local searching
+              datas.forEach(function(data) {
+                var isMatch = false;
+                var hitCount = 0;
+                var searchTextCount = 0;
+                var title = data.title.trim();
+                var titleInLowerCase = title.toLowerCase();
+                var content = data.content.trim().replace(/<[^>]+>/g,"");
+                var contentInLowerCase = content.toLowerCase();
+                var articleUrl = decodeURIComponent(data.url);
+                var indexOfTitle = [];
+                var indexOfContent = [];
+                // only match articles with not empty titles
+                if(title != '') {
+                  keywords.forEach(function(keyword) {
+                    function getIndexByWord(word, text, caseSensitive) {
+                      var wordLen = word.length;
+                      if (wordLen === 0) {
+                        return [];
+                      }
+                      var startPosition = 0, position = [], index = [];
+                      if (!caseSensitive) {
+                        text = text.toLowerCase();
+                        word = word.toLowerCase();
+                      }
+                      while ((position = text.indexOf(word, startPosition)) > -1) {
+                        index.push({position: position, word: word});
+                        startPosition = position + wordLen;
+                      }
+                      return index;
+                    }
+
+                    indexOfTitle = indexOfTitle.concat(getIndexByWord(keyword, titleInLowerCase, false));
+                    indexOfContent = indexOfContent.concat(getIndexByWord(keyword, contentInLowerCase, false));
+                  });
+                  if (indexOfTitle.length > 0 || indexOfContent.length > 0) {
+                    isMatch = true;
+                    hitCount = indexOfTitle.length + indexOfContent.length;
+                  }
+                }
+
+                // show search results
+
+                if (isMatch) {
+                  // sort index by position of keyword
+
+                  [indexOfTitle, indexOfContent].forEach(function (index) {
+                    index.sort(function (itemLeft, itemRight) {
+                      if (itemRight.position !== itemLeft.position) {
+                        return itemRight.position - itemLeft.position;
+                      } else {
+                        return itemLeft.word.length - itemRight.word.length;
+                      }
+                    });
+                  });
+
+                  // merge hits into slices
+
+                  function mergeIntoSlice(text, start, end, index) {
+                    var item = index[index.length - 1];
+                    var position = item.position;
+                    var word = item.word;
+                    var hits = [];
+                    var searchTextCountInSlice = 0;
+                    while (position + word.length <= end && index.length != 0) {
+                      if (word === searchText) {
+                        searchTextCountInSlice++;
+                      }
+                      hits.push({position: position, length: word.length});
+                      var wordEnd = position + word.length;
+
+                      // move to next position of hit
+
+                      index.pop();
+                      while (index.length != 0) {
+                        item = index[index.length - 1];
+                        position = item.position;
+                        word = item.word;
+                        if (wordEnd > position) {
+                          index.pop();
+                        } else {
+                          break;
+                        }
+                      }
+                    }
+                    searchTextCount += searchTextCountInSlice;
+                    return {
+                      hits: hits,
+                      start: start,
+                      end: end,
+                      searchTextCount: searchTextCountInSlice
+                    };
+                  }
+
+                  var slicesOfTitle = [];
+                  if (indexOfTitle.length != 0) {
+                    slicesOfTitle.push(mergeIntoSlice(title, 0, title.length, indexOfTitle));
+                  }
+
+                  var slicesOfContent = [];
+                  while (indexOfContent.length != 0) {
+                    var item = indexOfContent[indexOfContent.length - 1];
+                    var position = item.position;
+                    var word = item.word;
+                    // cut out 100 characters
+                    var start = position - 20;
+                    var end = position + 80;
+                    if(start < 0){
+                      start = 0;
+                    }
+                    if (end < position + word.length) {
+                      end = position + word.length;
+                    }
+                    if(end > content.length){
+                      end = content.length;
+                    }
+                    slicesOfContent.push(mergeIntoSlice(content, start, end, indexOfContent));
+                  }
+
+                  // sort slices in content by search text's count and hits' count
+
+                  slicesOfContent.sort(function (sliceLeft, sliceRight) {
+                    if (sliceLeft.searchTextCount !== sliceRight.searchTextCount) {
+                      return sliceRight.searchTextCount - sliceLeft.searchTextCount;
+                    } else if (sliceLeft.hits.length !== sliceRight.hits.length) {
+                      return sliceRight.hits.length - sliceLeft.hits.length;
+                    } else {
+                      return sliceLeft.start - sliceRight.start;
+                    }
+                  });
+
+                  // select top N slices in content
+
+                  var upperBound = parseInt('1');
+                  if (upperBound >= 0) {
+                    slicesOfContent = slicesOfContent.slice(0, upperBound);
+                  }
+
+                  // highlight title and content
+
+                  function highlightKeyword(text, slice) {
+                    var result = '';
+                    var prevEnd = slice.start;
+                    slice.hits.forEach(function (hit) {
+                      result += text.substring(prevEnd, hit.position);
+                      var end = hit.position + hit.length;
+                      result += '<b class="search-keyword">' + text.substring(hit.position, end) + '</b>';
+                      prevEnd = end;
+                    });
+                    result += text.substring(prevEnd, slice.end);
+                    return result;
+                  }
+
+                  var resultItem = '';
+
+                  if (slicesOfTitle.length != 0) {
+                    resultItem += "<li><a href='" + articleUrl + "' class='search-result-title'>" + highlightKeyword(title, slicesOfTitle[0]) + "</a>";
+                  } else {
+                    resultItem += "<li><a href='" + articleUrl + "' class='search-result-title'>" + title + "</a>";
+                  }
+
+                  slicesOfContent.forEach(function (slice) {
+                    resultItem += "<a href='" + articleUrl + "'>" +
+                      "<p class=\"search-result\">" + highlightKeyword(content, slice) +
+                      "...</p>" + "</a>";
+                  });
+
+                  resultItem += "</li>";
+                  resultItems.push({
+                    item: resultItem,
+                    searchTextCount: searchTextCount,
+                    hitCount: hitCount,
+                    id: resultItems.length
+                  });
+                }
+              })
+            };
+            if (keywords.length === 1 && keywords[0] === "") {
+              resultContent.innerHTML = '<div id="no-result"><i class="fa fa-search fa-5x" /></div>'
+            } else if (resultItems.length === 0) {
+              resultContent.innerHTML = '<div id="no-result"><i class="fa fa-frown-o fa-5x" /></div>'
+            } else {
+              resultItems.sort(function (resultLeft, resultRight) {
+                if (resultLeft.searchTextCount !== resultRight.searchTextCount) {
+                  return resultRight.searchTextCount - resultLeft.searchTextCount;
+                } else if (resultLeft.hitCount !== resultRight.hitCount) {
+                  return resultRight.hitCount - resultLeft.hitCount;
+                } else {
+                  return resultRight.id - resultLeft.id;
+                }
+              });
+              var searchResultList = '<ul class=\"search-result-list\">';
+              resultItems.forEach(function (result) {
+                searchResultList += result.item;
+              })
+              searchResultList += "</ul>";
+              resultContent.innerHTML = searchResultList;
+            }
+          }
+
+          if ('auto' === 'auto') {
+            input.addEventListener('input', inputEventFunction);
+          } else {
+            $('.search-icon').click(inputEventFunction);
+            input.addEventListener('keypress', function (event) {
+              if (event.keyCode === 13) {
+                inputEventFunction();
+              }
+            });
+          }
+
+          // remove loading animation
+          $(".local-search-pop-overlay").remove();
+          $('body').css('overflow', '');
+
+          proceedsearch();
+        }
+      });
+    }
+
+    // handle and trigger popup window;
+    $('.popup-trigger').click(function(e) {
+      e.stopPropagation();
+      if (isfetched === false) {
+        searchFunc(path, 'local-search-input', 'local-search-result');
+      } else {
+        proceedsearch();
+      };
+    });
+
+    $('.popup-btn-close').click(onPopupClose);
+    $('.popup').click(function(e){
+      e.stopPropagation();
+    });
+    $(document).on('keyup', function (event) {
+      var shouldDismissSearchPopup = event.which === 27 &&
+        $('.search-popup').is(':visible');
+      if (shouldDismissSearchPopup) {
+        onPopupClose();
+      }
+    });
+  </script>
+
+
+
+
+
+  
+
+  
+
+  
+
+  
+  
+
+  
+
+  
+
+  
+
+</body>
+</html>

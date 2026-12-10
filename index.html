@@ -270,6 +270,37 @@
 <!--agent-daily:start-->
   <article class="post post-type-normal" itemscope itemtype="http://schema.org/Article">
   <div class="post-block">
+    <link itemprop="mainEntityOfPage" href="http://yc-sky.top/2026/12/10/coding-agent-process-adherence-and-hook-fsm/">
+    <span hidden itemprop="publisher" itemscope itemtype="http://schema.org/Organization">
+      <meta itemprop="name" content="Yc的博客">
+    </span>
+      <header class="post-header">
+          <h1 class="post-title" itemprop="name headline">
+                <a class="post-title-link" href="/2026/12/10/coding-agent-process-adherence-and-hook-fsm/" itemprop="url">把流程规范写进 AGENTS.md，Coding Agent 为什么只听一半：跨步规则与 Hook 状态机</a></h1>
+          <div class="post-meta">
+            <span class="post-time">
+              <span class="post-meta-item-icon"><i class="fa fa-calendar-o"></i></span>
+              <time title="发表于" itemprop="dateCreated datePublished" datetime="2026-12-10T16:00:00+08:00">2026-12-10</time>
+            </span>
+          </div>
+      </header>
+    <div class="post-body" itemprop="articleBody">
+          <p>给 Coding Agent 写 AGENTS.md 或 CLAUDE.md 时，我们总习惯把“先复现再改代码、别动测试文件、改完跑指定测试”写成强制条款。12 月 8 日的论文 AdhereBench（arXiv:2612.12229）实测四个模型平均只遵守 38.4%–52.5%，测试过不过关和流程遵守率也没显著关系。结合 Claude Code Hooks 协议，拆解怎么把跨步流程规范改造成确定性的 Hook 状态机。</p>
+          <!--noindex-->
+          <div class="post-button text-center">
+            <a class="btn" href="/2026/12/10/coding-agent-process-adherence-and-hook-fsm/#more" rel="contents">
+              阅读全文 &raquo;
+            </a>
+          </div>
+          <!--/noindex-->
+    </div>
+    <footer class="post-footer">
+        <div class="post-eof"></div>
+    </footer>
+  </div>
+  </article>
+  <article class="post post-type-normal" itemscope itemtype="http://schema.org/Article">
+  <div class="post-block">
     <link itemprop="mainEntityOfPage" href="http://yc-sky.top/2026/12/09/smart-filter-grounding-bounds-enums-half-open/">
     <span hidden itemprop="publisher" itemscope itemtype="http://schema.org/Organization">
       <meta itemprop="name" content="Yc的博客">
@@ -382,37 +413,6 @@
           <!--noindex-->
           <div class="post-button text-center">
             <a class="btn" href="/2026/12/03/agent-harness-bitter-lesson-freehand/#more" rel="contents">
-              阅读全文 &raquo;
-            </a>
-          </div>
-          <!--/noindex-->
-    </div>
-    <footer class="post-footer">
-        <div class="post-eof"></div>
-    </footer>
-  </div>
-  </article>
-  <article class="post post-type-normal" itemscope itemtype="http://schema.org/Article">
-  <div class="post-block">
-    <link itemprop="mainEntityOfPage" href="http://yc-sky.top/2026/12/02/mysql-session-guardrails-timeout-kill-query/">
-    <span hidden itemprop="publisher" itemscope itemtype="http://schema.org/Organization">
-      <meta itemprop="name" content="Yc的博客">
-    </span>
-      <header class="post-header">
-          <h1 class="post-title" itemprop="name headline">
-                <a class="post-title-link" href="/2026/12/02/mysql-session-guardrails-timeout-kill-query/" itemprop="url">数据库 Agent 别只靠 AST 和客户端超时：会话只读、服务端超时与 KILL QUERY</a></h1>
-          <div class="post-meta">
-            <span class="post-time">
-              <span class="post-meta-item-icon"><i class="fa fa-calendar-o"></i></span>
-              <time title="发表于" itemprop="dateCreated datePublished" datetime="2026-12-02T16:00:00+08:00">2026-12-02</time>
-            </span>
-          </div>
-      </header>
-    <div class="post-body" itemprop="articleBody">
-          <p>给数问工作台写数据库执行层时，我一开始以为应用层 AST 校验加上 mysql2 的 query timeout 和 conn.destroy() 就够兜底了。翻完驱动源码和官方文档才发现，客户端超时压根停不掉数据库里正在跑的语句，连接池还会串状态。记录这次把只读事务、服务端超时降级和独立连接 KILL QUERY 下沉到 MySQL 会话层的完整改造。</p>
-          <!--noindex-->
-          <div class="post-button text-center">
-            <a class="btn" href="/2026/12/02/mysql-session-guardrails-timeout-kill-query/#more" rel="contents">
               阅读全文 &raquo;
             </a>
           </div>
