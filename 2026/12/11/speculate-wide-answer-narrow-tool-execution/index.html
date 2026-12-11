@@ -1,0 +1,1056 @@
+<!DOCTYPE html>
+
+
+
+  
+
+
+<html class="theme-next mist use-motion" lang="zh-Hans">
+<head>
+  <meta charset="UTF-8"/>
+<meta http-equiv="X-UA-Compatible" content="IE=edge" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1"/>
+<meta name="theme-color" content="#222">
+
+
+
+
+
+
+
+
+
+<meta http-equiv="Cache-Control" content="no-transform" />
+<meta http-equiv="Cache-Control" content="no-siteapp" />
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  
+  
+  <link href="/lib/fancybox/source/jquery.fancybox.css?v=2.1.5" rel="stylesheet" type="text/css" />
+
+
+
+
+
+
+
+<link href="/lib/font-awesome/css/font-awesome.min.css?v=4.6.2" rel="stylesheet" type="text/css" />
+
+<link href="/css/main.css?v=5.1.4" rel="stylesheet" type="text/css" />
+
+
+  <link rel="apple-touch-icon" sizes="180x180" href="/images/apple-touch-icon-next.png?v=5.1.4">
+
+
+  <link rel="icon" type="image/png" sizes="32x32" href="/images/favicon-32x32-next.png?v=5.1.4">
+
+
+  <link rel="icon" type="image/png" sizes="16x16" href="/images/favicon-16x16-next.png?v=5.1.4">
+
+
+  <link rel="mask-icon" href="/images/logo.svg?v=5.1.4" color="#222">
+
+
+
+
+
+  <meta name="keywords" content="Agent,工具执行,性能优化," />
+
+
+
+
+
+
+
+
+
+
+<meta name="description" content="推理型 Agent 边想边调工具，传统推测执行要求预测参数和最终调用一字不差，早猜猜不准、晚猜省不了时间。12 月新论文 SWAN（arXiv:2612.00940）提出“宽域预取、窄域精确裁剪”：按预算预取更宽的结果并跨轮池化，靠可证明包含无损服务后续调用，隐藏的工具等待时间是精确匹配方案 SPORK 的 1.5 到 3.4 倍。">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Agent 等工具太慢，为什么光靠“猜准参数”预执行不够：宽域预取、可证明包含与写失效">
+<meta property="og:url" content="http://yc-sky.top/2026/12/11/speculate-wide-answer-narrow-tool-execution/index.html">
+<meta property="og:site_name" content="Yc的博客">
+<meta property="og:description" content="推理型 Agent 边想边调工具，传统推测执行要求预测参数和最终调用一字不差，早猜猜不准、晚猜省不了时间。12 月新论文 SWAN（arXiv:2612.00940）提出“宽域预取、窄域精确裁剪”：按预算预取更宽的结果并跨轮池化，靠可证明包含无损服务后续调用，隐藏的工具等待时间是精确匹配方案 SPORK 的 1.5 到 3.4 倍。">
+<meta property="article:published_time" content="2026-12-11T08:00:00.000Z">
+<meta property="article:modified_time" content="2026-12-11T08:00:00.000Z">
+<meta property="article:author" content="ycblue">
+<meta property="article:tag" content="Agent">
+<meta property="article:tag" content="工具执行">
+<meta property="article:tag" content="性能优化">
+<meta name="twitter:card" content="summary">
+
+
+
+<script type="text/javascript" id="hexo.configurations">
+  var NexT = window.NexT || {};
+  var CONFIG = {
+    root: '/',
+    scheme: 'Mist',
+    version: '5.1.4',
+    sidebar: {"position":"left","display":"hide","offset":12,"b2t":false,"scrollpercent":false,"onmobile":false},
+    fancybox: true,
+    tabs: true,
+    motion: {"enable":true,"async":false,"transition":{"post_block":"fadeIn","post_header":"slideDownIn","post_body":"slideDownIn","coll_header":"slideLeftIn","sidebar":"slideUpIn"}},
+    duoshuo: {
+      userId: '0',
+      author: '博主'
+    },
+    algolia: {
+      applicationID: '',
+      apiKey: '',
+      indexName: '',
+      hits: {"per_page":10},
+      labels: {"input_placeholder":"Search for Posts","hits_empty":"We didn't find any results for the search: ${query}","hits_stats":"${hits} results found in ${time} ms"}
+    }
+  };
+</script>
+
+
+
+  <link rel="canonical" href="http://yc-sky.top/2026/12/11/speculate-wide-answer-narrow-tool-execution/"/>
+
+
+
+
+
+  <title>Agent 等工具太慢，为什么光靠“猜准参数”预执行不够：宽域预取、可证明包含与写失效 | Yc的博客</title>
+  
+
+
+
+
+
+
+
+
+<meta name="generator" content="Hexo 4.2.0"></head>
+
+<body itemscope itemtype="http://schema.org/WebPage" lang="zh-Hans">
+
+  
+  
+    
+  
+
+  <div class="container sidebar-position-left page-post-detail">
+    <div class="headband"></div>
+
+    <header id="header" class="header" itemscope itemtype="http://schema.org/WPHeader">
+      <div class="header-inner"><div class="site-brand-wrapper">
+  <div class="site-meta ">
+    
+
+    <div class="custom-logo-site-title">
+      <a href="/"  class="brand" rel="start">
+        <span class="logo-line-before"><i></i></span>
+        <span class="site-title">Yc的博客</span>
+        <span class="logo-line-after"><i></i></span>
+      </a>
+    </div>
+      
+        <p class="site-subtitle"></p>
+      
+  </div>
+
+  <div class="site-nav-toggle">
+    <button>
+      <span class="btn-bar"></span>
+      <span class="btn-bar"></span>
+      <span class="btn-bar"></span>
+    </button>
+  </div>
+</div>
+
+<nav class="site-nav">
+  
+
+  
+    <ul id="menu" class="menu">
+      
+        
+        <li class="menu-item menu-item-home">
+          <a href="/" rel="section">
+            
+              <i class="menu-item-icon fa fa-fw fa-home"></i> <br />
+            
+            首页
+          </a>
+        </li>
+      
+        
+        <li class="menu-item menu-item-agent">
+          <a href="/agent/" rel="section">
+              <i class="menu-item-icon fa fa-fw fa-lightbulb-o"></i> <br />
+            Agent
+          </a>
+        </li>
+        <li class="menu-item menu-item-tags">
+          <a href="/tags/" rel="section">
+            
+              <i class="menu-item-icon fa fa-fw fa-tags"></i> <br />
+            
+            标签
+          </a>
+        </li>
+      
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives/" rel="section">
+            
+              <i class="menu-item-icon fa fa-fw fa-archive"></i> <br />
+            
+            归档
+          </a>
+        </li>
+      
+
+      
+        <li class="menu-item menu-item-search">
+          
+            <a href="javascript:;" class="popup-trigger">
+          
+            
+              <i class="menu-item-icon fa fa-search fa-fw"></i> <br />
+            
+            搜索
+          </a>
+        </li>
+      
+    </ul>
+  
+
+  
+    <div class="site-search">
+      
+  <div class="popup search-popup local-search-popup">
+  <div class="local-search-header clearfix">
+    <span class="search-icon">
+      <i class="fa fa-search"></i>
+    </span>
+    <span class="popup-btn-close">
+      <i class="fa fa-times-circle"></i>
+    </span>
+    <div class="local-search-input-wrapper">
+      <input autocomplete="off"
+             placeholder="搜索..." spellcheck="false"
+             type="text" id="local-search-input">
+    </div>
+  </div>
+  <div id="local-search-result"></div>
+</div>
+
+
+
+    </div>
+  
+</nav>
+
+
+
+ </div>
+    </header>
+
+    <main id="main" class="main">
+      <div class="main-inner">
+        <div class="content-wrap">
+          <div id="content" class="content">
+            
+
+  <div id="posts" class="posts-expand">
+    
+
+  
+
+  
+  
+  
+
+  <article class="post post-type-normal" itemscope itemtype="http://schema.org/Article">
+  
+  
+  
+  <div class="post-block">
+    <link itemprop="mainEntityOfPage" href="http://yc-sky.top/2026/12/11/speculate-wide-answer-narrow-tool-execution/">
+
+    <span hidden itemprop="author" itemscope itemtype="http://schema.org/Person">
+      <meta itemprop="name" content="ycblue">
+      <meta itemprop="description" content="">
+      <meta itemprop="image" content="https://cdn.jsdelivr.net/gh/yc2hang/cdn-assets/avatar/avatar.jpg">
+    </span>
+
+    <span hidden itemprop="publisher" itemscope itemtype="http://schema.org/Organization">
+      <meta itemprop="name" content="Yc的博客">
+    </span>
+
+    
+      <header class="post-header">
+
+        
+        
+          <h1 class="post-title" itemprop="name headline">Agent 等工具太慢，为什么光靠“猜准参数”预执行不够：宽域预取、可证明包含与写失效</h1>
+        
+      </header>
+    
+
+    
+    
+    
+    <div class="post-body" itemprop="articleBody">
+<p>把推理模型接进 Agent 循环后，最磨人的体验往往出在工具等待上：模型先埋头输出几千 token 思考，吐出一个工具调用，接着整条链路停下来干等——等单测跑完、等大表 SQL 返回、等浏览器渲染完网页——结果回来再继续下一轮。</p>
+<a id="more"></a>
+<p>写前端性能时，我们对这种串行瀑布（waterfall）早就习惯了抢跑：鼠标悬停预取、虚拟列表上下多渲染几屏（overscan）、用 TanStack Query 查一页宽一点的数据再在本地筛选切片。可到了 Agent 的 Thought-Action-Observation 循环里，多数实现还在老实串行干等。</p>
+<p>清华大学和美团团队 7 月发表的 SPORK（<code>arXiv:2607.03333</code>）测过三类负载：串行工具等待占了端到端耗时的 16%–37%（tau2-bench 16%、GAIA 真实搜索 19%、BrowseComp 37%，其中 BrowseComp 中位延迟 1.19 秒、P95 达 70 秒），先前报告里甚至占到 35%–61%。SPORK 的思路是在主路刚开始思考时，复用前缀 KV 缓存分叉（fork）出一条探针，提前预测工具调用并在后台先跑起来。但它的准入条件很硬：只有预测的工具名和参数跟最终调用一字不差（exact match），预取结果才能用。</p>
+<p>12 月 1 日发在 arXiv 的新论文《Speculate Wide, Answer Narrow: Lossless Speculative Tool Execution for Reasoning Agents》（<code>arXiv:2612.00940</code>，由 UIC、Salesforce Research、香港大学等机构完成）点破了这个死结：让推理模型在刚动念头时就猜准全部精确参数，本来就很难两全。</p>
+<h2 id="为什么精确匹配卡死在早猜不准晚猜不省"><a href="#为什么精确匹配卡死在早猜不准晚猜不省" class="headerlink" title="为什么“精确匹配”卡死在早猜不准、晚猜不省"></a>为什么“精确匹配”卡死在早猜不准、晚猜不省</h2>
+<p>对照 SPORK 和 SWAN 的实测数据，这个矛盾一目了然。</p>
+<p>SPORK 在 Qwen3-32B 上测了五个基准：思考刚起步时，模型预测下一轮工具名的准确率已经有 74.6%–99.6%（GAIA 98.3%、HotpotQA 99.6%、BFCL 99.2%），但要求参数一字不差时，起始点准确率掉到了 7.6%–83.9%。在 GAIA 上，参数精确率要等到思考走完 80% 才爬到 61.0%，快结束时才到 97.5%。SWAN 在 BIRD-Bigscale（13 个最大单表超 300 万行的数据库）上统计的 76 个查询轮次也是如此：第 1 个思考 token 处的精确匹配只盖住 22% 的最终 SQL，95% 要等到思考尾声，工具根本藏不了几秒。</p>
+<p>SWAN 换了个切入点：模型刚开始想的时候，虽然还没定死要跑 <code>test_price.py::test_discount</code> 还是 <code>test_price.py::test_tax</code>，但多半已经锁定了 <code>test_price.py</code>；还没敲定 SQL 的全部 <code>WHERE</code> 条件，但已经确定了目标表。只要把准入条件从“精确相等（<code>a_hat == a_t</code>）”放宽成“可证明包含（<code>kappa(a_t) &lt;= r</code>）”，就能在预算内预取一个更宽的结果区域 <code>r</code>（Speculate Wide），等主路发出精确调用 <code>a_t</code> 时，再从池里无损裁出完全等价的观测值（Answer Narrow）。</p>
+<p>同样在 BIRD-Bigscale 那 76 个轮次里，第 1 个思考 token 换成预算内宽域包含后，覆盖率直接从 22% 跳到 51%（2.3 倍）。在 SWE-bench Verified、BIRD-Bigscale 和 GAIA-Text-103 的锁步（lockstep，保证逐 token 轨迹一致）评测中，Qwen3-8B 上 SWAN 分别隐藏了 85.7%、29.5% 和 67.2% 的串行工具耗时，而 SPORK 只有 55.2%、10.8% 和 37.5%；跨 Qwen3-8B 和 Qwen3-4B 两个尺寸，SWAN 隐藏的工具时间都是 SPORK 的 1.5 到 3.4 倍。哪怕在 SWE-bench Verified 上固定同一套候选流、探针和缓存池，单把服务策略从精确匹配换成包含推导（Table 10），命中率也能从 73.4% 提到 87.4%，隐藏时间从 64.6% 提到 77.0%。</p>
+<h2 id="SWAN-的四个核心齿轮"><a href="#SWAN-的四个核心齿轮" class="headerlink" title="SWAN 的四个核心齿轮"></a>SWAN 的四个核心齿轮</h2>
+<p>要保证宽域裁剪出的结果跟串行执行完全等价（无损），SWAN 用了一套工具无关的运行时配轻量工具契约，核心是四个设计。</p>
+<p>第一，把查询键 <code>key</code> 和失效足迹 <code>footprint</code> 分开。每个工具声明自己的包含偏序、查询键 <code>kappa(a)</code>、依赖足迹 <code>phi(a)</code>、拉取函数 <code>fetch(r)</code> 和推导函数 <code>pi(a, m)</code>。两者经常不同：单测的 <code>key</code> 是测试节点或测试文件，但测试会 import 整个项目代码，所以 <code>footprint</code> 必须盖住整棵源码树，任意代码改动都要清掉测试池；而读文件工具的 <code>footprint</code> 只绑在对应路径上，改 <code>a.ts</code> 不用连累 <code>b.ts</code>。</p>
+<p>第二，指数探针网格叠加上下文零成本预取。SWAN 沿思考过程在 <code>0, 200, 400, 800, ...</code> 倍增位置发探针，任意长度 <code>L &gt;= 200</code> 的思考最多发 <code>Math.log2(L / 200) + 2</code> 次，既不用提前猜思考长度，又保证最后一次落在思考过半之后。更划算的是不花模型解码的上下文预取（context specs）：改完代码自动在后台重跑上一次测试，搜索返回立刻把前几个 URL 渲染进池，查库先预拉 schema。SWE-bench Verified 上 SWAN 命中的 610 次测试里有 526 次来自上下文池（482 次在更早轮次已派发）；它还吃下了 GAIA-Text-103 上 100% 的配对网页访问和 BIRD-Bigscale 上 97.3% 的 schema 调用。</p>
+<p>第三，预算受控的宽域阶梯，加上 <code>sib</code> 并行保底。每个工具定义一条由窄到宽的阶梯 <code>w0 &lt;= w1 &lt;= ... &lt;= wJ</code>（<code>w0</code> 是原始预测本身）：</p>
+<ul>
+<li>单测：<code>单条测试 &lt;= 测试文件 &lt;= 测试目录</code>，在写时复制快照上跑，预算上限 <code>max(10s, 4 * specCost)</code> 且不超过 300 秒，未测过耗时的文件不扩。</li>
+<li>SQL：<code>原查询 &lt;= SELECT * &lt;= 去掉一条 WHERE 合取条件 &lt;= 整表</code>，放进隔离内存引擎做“受限重执行”，访问池外任何表直接报错，估算行数封顶 <code>200,000</code> 行。</li>
+<li>网页：<code>局部窗口 &lt;= 整页渲染 &lt;= 上次搜索前几页</code>，额外预取上限 5 页；无包含关系的自由搜索退化成单档 <code>w0</code>（GAIA 上仍命中 63.8%）。</li>
+</ul>
+<p>宽域有个隐蔽风险：整文件单测可能比单条慢 10 倍，或者同文件里另一条用例 import 报错导致整个模块收集失败。SWAN 对这类工具打开 <code>sib</code> 开关，在独立 worker 上同时派发 <code>wj</code> 和 <code>w0</code> 防止排队堵死，并且规定：报错的宽域条目只能服务完全相同的调用，绝不直接拿去拒绝更窄的子调用。</p>
+<p>第四，跨轮池化与在途竞速。只要写操作没碰触 <code>footprint</code>，池条目就能跨轮复用（Table 6 测过，仅做同任务内精确结果缓存只能省 2.04%–4.21% 的工具时间）。主路发出 <code>a_t</code> 时，先从旧到新找已就绪的包含条目裁剪；若命中正在执行中的完全相同条目就直接等；若只命中正在执行中的更宽条目，不死等，直接让它和新鲜串行 <code>exec(a_t)</code> 竞速。</p>
+<h2 id="最小可运行示例用-TypeScript-实现宽域预取与包含服务池"><a href="#最小可运行示例用-TypeScript-实现宽域预取与包含服务池" class="headerlink" title="最小可运行示例：用 TypeScript 实现宽域预取与包含服务池"></a>最小可运行示例：用 TypeScript 实现宽域预取与包含服务池</h2>
+<p>下面这段零依赖 TypeScript 实现了 SWAN Algorithm 1 的核心运行时——只读门禁、预算宽域阶梯、<code>sib</code> 并行保底、<code>footprint</code> 写失效（含写前发出的在途旧预取）、报错隔离与在途竞速——并用 <code>read_file</code> 和 <code>run_tests</code> 两个契约跑通了六组自测：</p>
+<figure class="highlight typescript"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br><span class="line">30</span><br><span class="line">31</span><br><span class="line">32</span><br><span class="line">33</span><br><span class="line">34</span><br><span class="line">35</span><br><span class="line">36</span><br><span class="line">37</span><br><span class="line">38</span><br><span class="line">39</span><br><span class="line">40</span><br><span class="line">41</span><br><span class="line">42</span><br><span class="line">43</span><br><span class="line">44</span><br><span class="line">45</span><br><span class="line">46</span><br><span class="line">47</span><br><span class="line">48</span><br><span class="line">49</span><br><span class="line">50</span><br><span class="line">51</span><br><span class="line">52</span><br><span class="line">53</span><br><span class="line">54</span><br><span class="line">55</span><br><span class="line">56</span><br><span class="line">57</span><br><span class="line">58</span><br><span class="line">59</span><br><span class="line">60</span><br><span class="line">61</span><br><span class="line">62</span><br><span class="line">63</span><br><span class="line">64</span><br><span class="line">65</span><br><span class="line">66</span><br><span class="line">67</span><br><span class="line">68</span><br><span class="line">69</span><br><span class="line">70</span><br><span class="line">71</span><br><span class="line">72</span><br><span class="line">73</span><br><span class="line">74</span><br><span class="line">75</span><br><span class="line">76</span><br><span class="line">77</span><br><span class="line">78</span><br><span class="line">79</span><br><span class="line">80</span><br><span class="line">81</span><br><span class="line">82</span><br><span class="line">83</span><br><span class="line">84</span><br><span class="line">85</span><br><span class="line">86</span><br><span class="line">87</span><br><span class="line">88</span><br><span class="line">89</span><br><span class="line">90</span><br><span class="line">91</span><br><span class="line">92</span><br><span class="line">93</span><br><span class="line">94</span><br><span class="line">95</span><br><span class="line">96</span><br><span class="line">97</span><br><span class="line">98</span><br><span class="line">99</span><br><span class="line">100</span><br><span class="line">101</span><br><span class="line">102</span><br><span class="line">103</span><br><span class="line">104</span><br><span class="line">105</span><br><span class="line">106</span><br><span class="line">107</span><br><span class="line">108</span><br><span class="line">109</span><br><span class="line">110</span><br><span class="line">111</span><br><span class="line">112</span><br><span class="line">113</span><br><span class="line">114</span><br><span class="line">115</span><br><span class="line">116</span><br><span class="line">117</span><br><span class="line">118</span><br><span class="line">119</span><br><span class="line">120</span><br><span class="line">121</span><br><span class="line">122</span><br><span class="line">123</span><br><span class="line">124</span><br><span class="line">125</span><br><span class="line">126</span><br><span class="line">127</span><br><span class="line">128</span><br><span class="line">129</span><br><span class="line">130</span><br><span class="line">131</span><br><span class="line">132</span><br><span class="line">133</span><br><span class="line">134</span><br><span class="line">135</span><br><span class="line">136</span><br><span class="line">137</span><br><span class="line">138</span><br><span class="line">139</span><br><span class="line">140</span><br><span class="line">141</span><br><span class="line">142</span><br><span class="line">143</span><br><span class="line">144</span><br><span class="line">145</span><br><span class="line">146</span><br><span class="line">147</span><br><span class="line">148</span><br><span class="line">149</span><br><span class="line">150</span><br><span class="line">151</span><br><span class="line">152</span><br><span class="line">153</span><br><span class="line">154</span><br><span class="line">155</span><br><span class="line">156</span><br><span class="line">157</span><br><span class="line">158</span><br><span class="line">159</span><br><span class="line">160</span><br><span class="line">161</span><br><span class="line">162</span><br><span class="line">163</span><br><span class="line">164</span><br><span class="line">165</span><br><span class="line">166</span><br><span class="line">167</span><br><span class="line">168</span><br><span class="line">169</span><br><span class="line">170</span><br><span class="line">171</span><br><span class="line">172</span><br><span class="line">173</span><br><span class="line">174</span><br><span class="line">175</span><br><span class="line">176</span><br><span class="line">177</span><br><span class="line">178</span><br><span class="line">179</span><br><span class="line">180</span><br><span class="line">181</span><br><span class="line">182</span><br><span class="line">183</span><br><span class="line">184</span><br><span class="line">185</span><br><span class="line">186</span><br><span class="line">187</span><br><span class="line">188</span><br><span class="line">189</span><br><span class="line">190</span><br><span class="line">191</span><br><span class="line">192</span><br><span class="line">193</span><br><span class="line">194</span><br><span class="line">195</span><br><span class="line">196</span><br><span class="line">197</span><br><span class="line">198</span><br><span class="line">199</span><br><span class="line">200</span><br><span class="line">201</span><br><span class="line">202</span><br><span class="line">203</span><br><span class="line">204</span><br><span class="line">205</span><br><span class="line">206</span><br><span class="line">207</span><br><span class="line">208</span><br><span class="line">209</span><br><span class="line">210</span><br><span class="line">211</span><br><span class="line">212</span><br><span class="line">213</span><br><span class="line">214</span><br><span class="line">215</span><br><span class="line">216</span><br><span class="line">217</span><br><span class="line">218</span><br><span class="line">219</span><br><span class="line">220</span><br><span class="line">221</span><br><span class="line">222</span><br><span class="line">223</span><br><span class="line">224</span><br><span class="line">225</span><br><span class="line">226</span><br><span class="line">227</span><br><span class="line">228</span><br><span class="line">229</span><br><span class="line">230</span><br><span class="line">231</span><br><span class="line">232</span><br><span class="line">233</span><br><span class="line">234</span><br><span class="line">235</span><br><span class="line">236</span><br><span class="line">237</span><br><span class="line">238</span><br><span class="line">239</span><br><span class="line">240</span><br><span class="line">241</span><br><span class="line">242</span><br><span class="line">243</span><br><span class="line">244</span><br><span class="line">245</span><br><span class="line">246</span><br><span class="line">247</span><br><span class="line">248</span><br><span class="line">249</span><br><span class="line">250</span><br><span class="line">251</span><br><span class="line">252</span><br><span class="line">253</span><br><span class="line">254</span><br><span class="line">255</span><br><span class="line">256</span><br><span class="line">257</span><br><span class="line">258</span><br><span class="line">259</span><br><span class="line">260</span><br><span class="line">261</span><br><span class="line">262</span><br><span class="line">263</span><br><span class="line">264</span><br><span class="line">265</span><br><span class="line">266</span><br><span class="line">267</span><br><span class="line">268</span><br><span class="line">269</span><br><span class="line">270</span><br><span class="line">271</span><br><span class="line">272</span><br><span class="line">273</span><br><span class="line">274</span><br><span class="line">275</span><br><span class="line">276</span><br><span class="line">277</span><br><span class="line">278</span><br><span class="line">279</span><br><span class="line">280</span><br><span class="line">281</span><br><span class="line">282</span><br><span class="line">283</span><br><span class="line">284</span><br><span class="line">285</span><br><span class="line">286</span><br><span class="line">287</span><br><span class="line">288</span><br><span class="line">289</span><br><span class="line">290</span><br><span class="line">291</span><br><span class="line">292</span><br><span class="line">293</span><br><span class="line">294</span><br><span class="line">295</span><br><span class="line">296</span><br><span class="line">297</span><br><span class="line">298</span><br><span class="line">299</span><br><span class="line">300</span><br><span class="line">301</span><br><span class="line">302</span><br><span class="line">303</span><br><span class="line">304</span><br><span class="line">305</span><br><span class="line">306</span><br><span class="line">307</span><br><span class="line">308</span><br><span class="line">309</span><br><span class="line">310</span><br><span class="line">311</span><br><span class="line">312</span><br><span class="line">313</span><br><span class="line">314</span><br><span class="line">315</span><br><span class="line">316</span><br><span class="line">317</span><br><span class="line">318</span><br><span class="line">319</span><br><span class="line">320</span><br><span class="line">321</span><br><span class="line">322</span><br><span class="line">323</span><br><span class="line">324</span><br><span class="line">325</span><br><span class="line">326</span><br><span class="line">327</span><br><span class="line">328</span><br><span class="line">329</span><br><span class="line">330</span><br><span class="line">331</span><br><span class="line">332</span><br><span class="line">333</span><br><span class="line">334</span><br><span class="line">335</span><br><span class="line">336</span><br><span class="line">337</span><br><span class="line">338</span><br><span class="line">339</span><br><span class="line">340</span><br><span class="line">341</span><br><span class="line">342</span><br><span class="line">343</span><br><span class="line">344</span><br><span class="line">345</span><br><span class="line">346</span><br><span class="line">347</span><br><span class="line">348</span><br><span class="line">349</span><br><span class="line">350</span><br><span class="line">351</span><br><span class="line">352</span><br><span class="line">353</span><br><span class="line">354</span><br><span class="line">355</span><br><span class="line">356</span><br><span class="line">357</span><br><span class="line">358</span><br><span class="line">359</span><br><span class="line">360</span><br><span class="line">361</span><br><span class="line">362</span><br><span class="line">363</span><br><span class="line">364</span><br><span class="line">365</span><br><span class="line">366</span><br><span class="line">367</span><br><span class="line">368</span><br><span class="line">369</span><br><span class="line">370</span><br><span class="line">371</span><br><span class="line">372</span><br><span class="line">373</span><br><span class="line">374</span><br><span class="line">375</span><br><span class="line">376</span><br><span class="line">377</span><br></pre></td><td class="code"><pre><span class="line">import assert from 'node:assert/strict';</span><br><span class="line"></span><br><span class="line">export interface RegionSpec {</span><br><span class="line">  key: string;</span><br><span class="line">  footprint: string;</span><br><span class="line">  estimatedCost: number;</span><br><span class="line">}</span><br><span class="line"></span><br><span class="line">export interface ToolContract&lt;TCall, TRegion extends RegionSpec, TData, TObs&gt; {</span><br><span class="line">  name: string;</span><br><span class="line">  safeToSpeculate: boolean;</span><br><span class="line">  dispatchSibling: boolean; // SWAN 里的 sib：宽域可能更慢或失败时，同时派发精确 w0 保底</span><br><span class="line">  exactRegion(call: TCall): TRegion;</span><br><span class="line">  widenLadder(call: TCall): TRegion[]; // w0 &lt;= w1 &lt;= ... &lt;= wJ</span><br><span class="line">  contains(call: TCall, region: TRegion): boolean;</span><br><span class="line">  fetch(region: TRegion): Promise&lt;TData&gt;;</span><br><span class="line">  derive(call: TCall, data: TData): TObs | null; // 不可推导时返回 null</span><br><span class="line">}</span><br><span class="line"></span><br><span class="line">type EntryStatus = 'building' | 'ready' | 'error';</span><br><span class="line"></span><br><span class="line">interface PoolEntry&lt;TRegion extends RegionSpec, TData&gt; {</span><br><span class="line">  tool: string;</span><br><span class="line">  region: TRegion;</span><br><span class="line">  status: EntryStatus;</span><br><span class="line">  invalidated: boolean;</span><br><span class="line">  data?: TData;</span><br><span class="line">  error?: Error;</span><br><span class="line">  promise: Promise&lt;void&gt;;</span><br><span class="line">}</span><br><span class="line"></span><br><span class="line">export interface ServeResult&lt;TObs&gt; {</span><br><span class="line">  obs: TObs;</span><br><span class="line">  source: 'pool-ready' | 'pool-inflight-exact' | 'pool-inflight-race' | 'serial';</span><br><span class="line">}</span><br><span class="line"></span><br><span class="line">function footprintMatches(entryFp: string, writeFps: string[]): boolean {</span><br><span class="line">  return writeFps.some(</span><br><span class="line">    (w) =&gt; w === '*' || w === entryFp || (w.endsWith(':*') &amp;&amp; entryFp.startsWith(w.slice(0, -1))),</span><br><span class="line">  );</span><br><span class="line">}</span><br><span class="line"></span><br><span class="line">export class SwanToolPool {</span><br><span class="line">  private readonly entries: PoolEntry&lt;RegionSpec, unknown&gt;[] = [];</span><br><span class="line">  private readonly contracts = new Map&lt;string, ToolContract&lt;unknown, RegionSpec, unknown, unknown&gt;&gt;();</span><br><span class="line"></span><br><span class="line">  register&lt;TCall, TRegion extends RegionSpec, TData, TObs&gt;(</span><br><span class="line">    contract: ToolContract&lt;TCall, TRegion, TData, TObs&gt;,</span><br><span class="line">  ): void {</span><br><span class="line">    this.contracts.set(contract.name, contract as ToolContract&lt;unknown, RegionSpec, unknown, unknown&gt;);</span><br><span class="line">  }</span><br><span class="line"></span><br><span class="line">  // 对应 SWAN Algorithm 1 的 Widen + Dispatch</span><br><span class="line">  speculate&lt;TCall&gt;(toolName: string, call: TCall, opts: { confident: boolean; budget: number }): string[] {</span><br><span class="line">    const contract = this.contracts.get(toolName);</span><br><span class="line">    if (!contract || !contract.safeToSpeculate) return [];</span><br><span class="line"></span><br><span class="line">    // 已有就绪且无错误的包含条目覆盖该调用，无需重复预取</span><br><span class="line">    const alreadyCovered = this.entries.some(</span><br><span class="line">      (e) =&gt;</span><br><span class="line">        e.tool === toolName &amp;&amp;</span><br><span class="line">        !e.invalidated &amp;&amp;</span><br><span class="line">        e.status === 'ready' &amp;&amp;</span><br><span class="line">        contract.contains(call, e.region),</span><br><span class="line">    );</span><br><span class="line">    if (alreadyCovered) return [];</span><br><span class="line"></span><br><span class="line">    const ladder = contract.widenLadder(call);</span><br><span class="line">    if (ladder.length === 0) return [];</span><br><span class="line"></span><br><span class="line">    let bestIdx = 0;</span><br><span class="line">    for (let i = 1; i &lt; ladder.length; i++) {</span><br><span class="line">      if (ladder[i].estimatedCost &lt;= opts.budget) bestIdx = i;</span><br><span class="line">    }</span><br><span class="line"></span><br><span class="line">    const sure = bestIdx &gt; 0 &amp;&amp; opts.confident;</span><br><span class="line">    const targets: RegionSpec[] = [];</span><br><span class="line">    if (sure) targets.push(ladder[bestIdx]);</span><br><span class="line">    if (!sure || contract.dispatchSibling) targets.push(ladder[0]);</span><br><span class="line"></span><br><span class="line">    const dispatched: string[] = [];</span><br><span class="line">    for (const region of targets) {</span><br><span class="line">      const sameActive = this.entries.some(</span><br><span class="line">        (e) =&gt;</span><br><span class="line">          e.tool === toolName &amp;&amp;</span><br><span class="line">          !e.invalidated &amp;&amp;</span><br><span class="line">          e.region.key === region.key &amp;&amp;</span><br><span class="line">          (e.status === 'ready' || e.status === 'building'),</span><br><span class="line">      );</span><br><span class="line">      if (sameActive) continue;</span><br><span class="line">      this.dispatch(contract, region);</span><br><span class="line">      dispatched.push(region.key);</span><br><span class="line">    }</span><br><span class="line">    return dispatched;</span><br><span class="line">  }</span><br><span class="line"></span><br><span class="line">  // 写操作串行执行；写前后都按 footprint 失效旧条目，拦截写前发出但在写后才返回的在途预取</span><br><span class="line">  async executeWrite&lt;T&gt;(writeFootprints: string[], runWrite: () =&gt; Promise&lt;T&gt;): Promise&lt;T&gt; {</span><br><span class="line">    this.invalidate(writeFootprints);</span><br><span class="line">    try {</span><br><span class="line">      return await runWrite();</span><br><span class="line">    } finally {</span><br><span class="line">      this.invalidate(writeFootprints);</span><br><span class="line">    }</span><br><span class="line">  }</span><br><span class="line"></span><br><span class="line">  // 对应 SWAN Algorithm 1 的 Serve(a_t)</span><br><span class="line">  async serve&lt;TCall, TObs&gt;(toolName: string, call: TCall): Promise&lt;ServeResult&lt;TObs&gt;&gt; {</span><br><span class="line">    const contract = this.contracts.get(toolName);</span><br><span class="line">    if (!contract) throw new Error(`Unknown tool: ${toolName}`);</span><br><span class="line"></span><br><span class="line">    const exact = contract.exactRegion(call);</span><br><span class="line">    const valid = this.entries.filter((e) =&gt; e.tool === toolName &amp;&amp; !e.invalidated);</span><br><span class="line"></span><br><span class="line">    // 1. 先查已就绪条目（按到达顺序从旧到新）</span><br><span class="line">    for (const e of valid) {</span><br><span class="line">      if (e.status === 'building') continue;</span><br><span class="line">      if (!contract.contains(call, e.region)) continue;</span><br><span class="line"></span><br><span class="line">      if (e.status === 'error') {</span><br><span class="line">        // 关键规则：失败的宽域条目只服务完全相同的调用，绝不误伤更窄的子调用</span><br><span class="line">        if (e.region.key === exact.key) throw e.error;</span><br><span class="line">        continue;</span><br><span class="line">      }</span><br><span class="line">      const derived = contract.derive(call, e.data);</span><br><span class="line">      if (derived !== null) {</span><br><span class="line">        return { obs: derived as TObs, source: 'pool-ready' };</span><br><span class="line">      }</span><br><span class="line">    }</span><br><span class="line"></span><br><span class="line">    // 2. 查在途条目：完全相同的直接等，更宽的与串行执行竞速</span><br><span class="line">    const inflightCovering = valid.filter((e) =&gt; e.status === 'building' &amp;&amp; contract.contains(call, e.region));</span><br><span class="line">    const inflightExact = inflightCovering.find((e) =&gt; e.region.key === exact.key);</span><br><span class="line">    if (inflightExact) {</span><br><span class="line">      await inflightExact.promise;</span><br><span class="line">      if (!inflightExact.invalidated) {</span><br><span class="line">        if (inflightExact.status === 'error') throw inflightExact.error;</span><br><span class="line">        const derived = contract.derive(call, inflightExact.data);</span><br><span class="line">        if (derived !== null) return { obs: derived as TObs, source: 'pool-inflight-exact' };</span><br><span class="line">      }</span><br><span class="line">    }</span><br><span class="line"></span><br><span class="line">    const runSerial = async (): Promise&lt;ServeResult&lt;TObs&gt;&gt; =&gt; {</span><br><span class="line">      const data = await contract.fetch(exact);</span><br><span class="line">      const obs = contract.derive(call, data);</span><br><span class="line">      if (obs === null) throw new Error(`Serial derivation failed for ${exact.key}`);</span><br><span class="line">      if (contract.safeToSpeculate) {</span><br><span class="line">        this.entries.push({</span><br><span class="line">          tool: toolName,</span><br><span class="line">          region: exact,</span><br><span class="line">          status: 'ready',</span><br><span class="line">          invalidated: false,</span><br><span class="line">          data,</span><br><span class="line">          promise: Promise.resolve(),</span><br><span class="line">        });</span><br><span class="line">      }</span><br><span class="line">      return { obs: obs as TObs, source: 'serial' };</span><br><span class="line">    };</span><br><span class="line"></span><br><span class="line">    if (inflightCovering.length === 0) return runSerial();</span><br><span class="line"></span><br><span class="line">    // 在途宽域与新鲜串行竞速：宽域若失败、失效或推导失败，安静退给串行分支</span><br><span class="line">    const raceWider = new Promise&lt;ServeResult&lt;TObs&gt;&gt;((resolve) =&gt; {</span><br><span class="line">      for (const e of inflightCovering) {</span><br><span class="line">        e.promise.then(() =&gt; {</span><br><span class="line">          if (e.invalidated || e.status !== 'ready') return;</span><br><span class="line">          const derived = contract.derive(call, e.data);</span><br><span class="line">          if (derived !== null) resolve({ obs: derived as TObs, source: 'pool-inflight-race' });</span><br><span class="line">        });</span><br><span class="line">      }</span><br><span class="line">    });</span><br><span class="line"></span><br><span class="line">    return Promise.race([raceWider, runSerial()]);</span><br><span class="line">  }</span><br><span class="line"></span><br><span class="line">  private invalidate(writeFootprints: string[]): void {</span><br><span class="line">    for (let i = this.entries.length - 1; i &gt;= 0; i--) {</span><br><span class="line">      if (footprintMatches(this.entries[i].region.footprint, writeFootprints)) {</span><br><span class="line">        this.entries[i].invalidated = true;</span><br><span class="line">        this.entries.splice(i, 1);</span><br><span class="line">      }</span><br><span class="line">    }</span><br><span class="line">  }</span><br><span class="line"></span><br><span class="line">  private dispatch(</span><br><span class="line">    contract: ToolContract&lt;unknown, RegionSpec, unknown, unknown&gt;,</span><br><span class="line">    region: RegionSpec,</span><br><span class="line">  ): void {</span><br><span class="line">    const entry: PoolEntry&lt;RegionSpec, unknown&gt; = {</span><br><span class="line">      tool: contract.name,</span><br><span class="line">      region,</span><br><span class="line">      status: 'building',</span><br><span class="line">      invalidated: false,</span><br><span class="line">      promise: Promise.resolve(),</span><br><span class="line">    };</span><br><span class="line">    entry.promise = contract</span><br><span class="line">      .fetch(region)</span><br><span class="line">      .then((data) =&gt; {</span><br><span class="line">        if (entry.invalidated) return;</span><br><span class="line">        entry.status = 'ready';</span><br><span class="line">        entry.data = data;</span><br><span class="line">      })</span><br><span class="line">      .catch((err: unknown) =&gt; {</span><br><span class="line">        if (entry.invalidated) return;</span><br><span class="line">        entry.status = 'error';</span><br><span class="line">        entry.error = err instanceof Error ? err : new Error(String(err));</span><br><span class="line">      });</span><br><span class="line">    this.entries.push(entry);</span><br><span class="line">  }</span><br><span class="line">}</span><br><span class="line"></span><br><span class="line">// --- 本地自测：验证宽域包含命中、预算截断、写失效拦截在途预取、错误隔离、竞速与只读门禁 ---</span><br><span class="line">const sleep = (ms: number) =&gt; new Promise((r) =&gt; setTimeout(r, ms));</span><br><span class="line"></span><br><span class="line">async function main() {</span><br><span class="line">  const pool = new SwanToolPool();</span><br><span class="line">  const files: Record&lt;string, string[]&gt; = {</span><br><span class="line">    'src/price.ts': Array.from({ length: 180 }, (_, i) =&gt; `line ${i + 1}: v1`),</span><br><span class="line">    'src/huge.ts': Array.from({ length: 1200 }, (_, i) =&gt; `huge ${i + 1}`),</span><br><span class="line">  };</span><br><span class="line">  let fileFetchCount = 0;</span><br><span class="line"></span><br><span class="line">  type ReadCall = { path: string; start: number; end: number };</span><br><span class="line">  type ReadRegion = RegionSpec &amp; { path: string; start: number; end: number };</span><br><span class="line"></span><br><span class="line">  pool.register&lt;ReadCall, ReadRegion, { start: number; lines: string[] }, string[]&gt;({</span><br><span class="line">    name: 'read_file',</span><br><span class="line">    safeToSpeculate: true,</span><br><span class="line">    dispatchSibling: false,</span><br><span class="line">    exactRegion: (c) =&gt; ({</span><br><span class="line">      key: `${c.path}:${c.start}-${c.end}`,</span><br><span class="line">      footprint: `file:${c.path}`,</span><br><span class="line">      estimatedCost: c.end - c.start + 1,</span><br><span class="line">      ...c,</span><br><span class="line">    }),</span><br><span class="line">    widenLadder: (c) =&gt; {</span><br><span class="line">      const total = files[c.path].length;</span><br><span class="line">      const padStart = Math.max(1, c.start - 40);</span><br><span class="line">      const padEnd = Math.min(total, c.end + 40);</span><br><span class="line">      return [</span><br><span class="line">        { key: `${c.path}:${c.start}-${c.end}`, footprint: `file:${c.path}`, estimatedCost: c.end - c.start + 1, ...c },</span><br><span class="line">        { key: `${c.path}:${padStart}-${padEnd}`, footprint: `file:${c.path}`, estimatedCost: padEnd - padStart + 1, path: c.path, start: padStart, end: padEnd },</span><br><span class="line">        { key: `${c.path}:1-${total}`, footprint: `file:${c.path}`, estimatedCost: total, path: c.path, start: 1, end: total },</span><br><span class="line">      ];</span><br><span class="line">    },</span><br><span class="line">    contains: (c, r) =&gt; c.path === r.path &amp;&amp; r.start &lt;= c.start &amp;&amp; c.end &lt;= r.end,</span><br><span class="line">    fetch: async (r) =&gt; {</span><br><span class="line">      fileFetchCount += 1;</span><br><span class="line">      await sleep(10);</span><br><span class="line">      return { start: r.start, lines: files[r.path].slice(r.start - 1, r.end) };</span><br><span class="line">    },</span><br><span class="line">    derive: (c, data) =&gt; {</span><br><span class="line">      const offset = c.start - data.start;</span><br><span class="line">      const len = c.end - c.start + 1;</span><br><span class="line">      if (offset &lt; 0 || offset + len &gt; data.lines.length) return null;</span><br><span class="line">      return data.lines.slice(offset, offset + len);</span><br><span class="line">    },</span><br><span class="line">  });</span><br><span class="line"></span><br><span class="line">  // 1. 早期粗探针猜 100-120 行，预算 200 行内拉宽为整文件 1-180；实际调用 110-145 靠包含关系零额外开销命中</span><br><span class="line">  assert.deepEqual(</span><br><span class="line">    pool.speculate('read_file', { path: 'src/price.ts', start: 100, end: 120 }, { confident: true, budget: 200 }),</span><br><span class="line">    ['src/price.ts:1-180'],</span><br><span class="line">  );</span><br><span class="line">  await sleep(25);</span><br><span class="line">  const r1 = await pool.serve&lt;ReadCall, string[]&gt;('read_file', { path: 'src/price.ts', start: 110, end: 145 });</span><br><span class="line">  assert.equal(r1.source, 'pool-ready');</span><br><span class="line">  assert.equal(r1.obs[0], 'line 110: v1');</span><br><span class="line">  assert.equal(r1.obs.length, 36);</span><br><span class="line">  assert.equal(fileFetchCount, 1);</span><br><span class="line"></span><br><span class="line">  // 2. 1200 行大文件超出 200 行预算，成本门禁停在中间档（前后扩 40 行）</span><br><span class="line">  assert.deepEqual(</span><br><span class="line">    pool.speculate('read_file', { path: 'src/huge.ts', start: 100, end: 120 }, { confident: true, budget: 200 }),</span><br><span class="line">    ['src/huge.ts:60-160'],</span><br><span class="line">  );</span><br><span class="line"></span><br><span class="line">  // 3. 测试契约：key 为单测节点，footprint 覆盖整个源码树 repo:src，并开启 sib 并行保底</span><br><span class="line">  type TestCall = { file: string; testId?: string };</span><br><span class="line">  type TestRegion = RegionSpec &amp; { file: string; testId?: string };</span><br><span class="line">  let repoVersion = 1;</span><br><span class="line">  let breakFileImport = false;</span><br><span class="line">  let slowWideMode = false;</span><br><span class="line"></span><br><span class="line">  pool.register&lt;TestCall, TestRegion, Record&lt;string, string&gt;, Record&lt;string, string&gt;&gt;({</span><br><span class="line">    name: 'run_tests',</span><br><span class="line">    safeToSpeculate: true,</span><br><span class="line">    dispatchSibling: true,</span><br><span class="line">    exactRegion: (c) =&gt; ({</span><br><span class="line">      key: c.testId ? `${c.file}::${c.testId}` : c.file,</span><br><span class="line">      footprint: 'repo:src',</span><br><span class="line">      estimatedCost: c.testId ? 1000 : 3000,</span><br><span class="line">      ...c,</span><br><span class="line">    }),</span><br><span class="line">    widenLadder: (c) =&gt; {</span><br><span class="line">      const exact: TestRegion = {</span><br><span class="line">        key: c.testId ? `${c.file}::${c.testId}` : c.file,</span><br><span class="line">        footprint: 'repo:src',</span><br><span class="line">        estimatedCost: c.testId ? 1000 : 3000,</span><br><span class="line">        ...c,</span><br><span class="line">      };</span><br><span class="line">      return c.testId</span><br><span class="line">        ? [exact, { key: c.file, footprint: 'repo:src', estimatedCost: 3000, file: c.file }]</span><br><span class="line">        : [exact];</span><br><span class="line">    },</span><br><span class="line">    contains: (c, r) =&gt; c.file === r.file &amp;&amp; (r.testId === undefined || r.testId === c.testId),</span><br><span class="line">    fetch: async (r) =&gt; {</span><br><span class="line">      const snapVersion = repoVersion;</span><br><span class="line">      await sleep(!r.testId &amp;&amp; slowWideMode ? 120 : 15);</span><br><span class="line">      if (!r.testId &amp;&amp; breakFileImport) throw new Error('CollectionError: broken sibling test import');</span><br><span class="line">      const v = `pass@v${snapVersion}`;</span><br><span class="line">      return r.testId ? { [r.testId]: v } : { test_a: v, test_b: v };</span><br><span class="line">    },</span><br><span class="line">    derive: (c, report) =&gt; (!c.testId ? report : c.testId in report ? { [c.testId]: report[c.testId] } : null),</span><br><span class="line">  });</span><br><span class="line"></span><br><span class="line">  // 3a. 预测 test_a -&gt; sib 同时派发整文件与单测；后续调用 test_b 跨轮命中</span><br><span class="line">  assert.deepEqual(</span><br><span class="line">    pool.speculate('run_tests', { file: 'tests/price.test.ts', testId: 'test_a' }, { confident: true, budget: 10_000 }),</span><br><span class="line">    ['tests/price.test.ts', 'tests/price.test.ts::test_a'],</span><br><span class="line">  );</span><br><span class="line">  await sleep(30);</span><br><span class="line">  const r3b = await pool.serve&lt;TestCall, Record&lt;string, string&gt;&gt;('run_tests', { file: 'tests/price.test.ts', testId: 'test_b' });</span><br><span class="line">  assert.equal(r3b.source, 'pool-ready');</span><br><span class="line">  assert.deepEqual(r3b.obs, { test_b: 'pass@v1' });</span><br><span class="line"></span><br><span class="line">  // 3b. 写前有在途预取，随后修改 src/price.ts 触发 repo:* 失效 -&gt; 过时在途预取落回时自动丢弃，且不影响无关文件 src/huge.ts</span><br><span class="line">  slowWideMode = true;</span><br><span class="line">  pool.speculate('run_tests', { file: 'tests/other.test.ts', testId: 'test_a' }, { confident: true, budget: 10_000 });</span><br><span class="line">  await pool.executeWrite(['file:src/price.ts', 'repo:*'], async () =&gt; {</span><br><span class="line">    repoVersion = 2;</span><br><span class="line">    files['src/price.ts'][109] = 'line 110: v2';</span><br><span class="line">  });</span><br><span class="line">  slowWideMode = false;</span><br><span class="line">  await sleep(130);</span><br><span class="line">  const r3c = await pool.serve&lt;TestCall, Record&lt;string, string&gt;&gt;('run_tests', { file: 'tests/other.test.ts', testId: 'test_a' });</span><br><span class="line">  assert.equal(r3c.source, 'serial');</span><br><span class="line">  assert.deepEqual(r3c.obs, { test_a: 'pass@v2' });</span><br><span class="line">  const rHuge = await pool.serve&lt;ReadCall, string[]&gt;('read_file', { path: 'src/huge.ts', start: 90, end: 110 });</span><br><span class="line">  assert.equal(rHuge.source, 'pool-ready');</span><br><span class="line"></span><br><span class="line">  // 4. 整文件预取触发 CollectionError，但不污染单测 test_a（由 sib 派发的 w0 接住）</span><br><span class="line">  await pool.executeWrite(['repo:*'], async () =&gt; {</span><br><span class="line">    breakFileImport = true;</span><br><span class="line">  });</span><br><span class="line">  pool.speculate('run_tests', { file: 'tests/price.test.ts', testId: 'test_a' }, { confident: true, budget: 10_000 });</span><br><span class="line">  await sleep(30);</span><br><span class="line">  const r4 = await pool.serve&lt;TestCall, Record&lt;string, string&gt;&gt;('run_tests', { file: 'tests/price.test.ts', testId: 'test_a' });</span><br><span class="line">  assert.equal(r4.source, 'pool-ready');</span><br><span class="line">  assert.deepEqual(r4.obs, { test_a: 'pass@v2' });</span><br><span class="line"></span><br><span class="line">  // 5. 在途宽域过慢时与串行竞速：不死等 120ms 宽域，由 15ms 串行直接胜出</span><br><span class="line">  await pool.executeWrite(['repo:*'], async () =&gt; {</span><br><span class="line">    breakFileImport = false;</span><br><span class="line">    slowWideMode = true;</span><br><span class="line">  });</span><br><span class="line">  pool.speculate('run_tests', { file: 'tests/price.test.ts', testId: 'test_a' }, { confident: true, budget: 10_000 });</span><br><span class="line">  const t0 = Date.now();</span><br><span class="line">  const r5 = await pool.serve&lt;TestCall, Record&lt;string, string&gt;&gt;('run_tests', { file: 'tests/price.test.ts', testId: 'test_b' });</span><br><span class="line">  assert.equal(r5.source, 'serial');</span><br><span class="line">  assert.ok(Date.now() - t0 &lt; 80);</span><br><span class="line"></span><br><span class="line">  // 6. 非只读工具禁止推测执行</span><br><span class="line">  pool.register({</span><br><span class="line">    name: 'edit_file',</span><br><span class="line">    safeToSpeculate: false,</span><br><span class="line">    dispatchSibling: false,</span><br><span class="line">    exactRegion: () =&gt; ({ key: 'edit', footprint: 'repo:*', estimatedCost: 1 }),</span><br><span class="line">    widenLadder: () =&gt; [{ key: 'edit', footprint: 'repo:*', estimatedCost: 1 }],</span><br><span class="line">    contains: () =&gt; false,</span><br><span class="line">    fetch: async () =&gt; 'edited',</span><br><span class="line">    derive: () =&gt; 'edited',</span><br><span class="line">  });</span><br><span class="line">  assert.deepEqual(pool.speculate('edit_file', {}, { confident: true, budget: 100 }), []);</span><br><span class="line">}</span><br><span class="line"></span><br><span class="line">main();</span><br></pre></td></tr></table></figure>
+<p>这段脚本我在本地 Node v22.19.0（<code>node --experimental-strip-types</code>）上直接跑通，六组断言全绿。</p>
+<h2 id="落地时容易踩的三个坑"><a href="#落地时容易踩的三个坑" class="headerlink" title="落地时容易踩的三个坑"></a>落地时容易踩的三个坑</h2>
+<h3 id="坑一把外部-MCP-工具的-readOnlyHint-当免死金牌或漏拦写前的在途预取"><a href="#坑一把外部-MCP-工具的-readOnlyHint-当免死金牌或漏拦写前的在途预取" class="headerlink" title="坑一：把外部 MCP 工具的 readOnlyHint 当免死金牌，或漏拦写前的在途预取"></a>坑一：把外部 MCP 工具的 <code>readOnlyHint</code> 当免死金牌，或漏拦写前的在途预取</h3>
+<p>推测执行只能碰纯只读或能在丢弃式沙盒（如写时复制快照）里跑的操作。接入外部 MCP Server 时，很容易看到工具带了 <code>annotations.readOnlyHint: true</code> 就放进预取白名单。MCP 2026-07-28 规范的 Schema Reference 专门警告：<code>readOnlyHint</code> 默认是 <code>false</code>，且 <code>ToolAnnotations</code> 里的全部属性都只是 hint，来自不可信 Server 的注解绝不能直接用来做调用决策。只读和沙盒边界必须由你自己在宿主白名单里核实。</p>
+<p>写状态管理时还有两个坑：一是写操作前发出、写操作后才返回的在途预取，如果在 <code>executeWrite</code> 前后没把旧条目及时标为 <code>invalidated</code>，旧快照会偷偷写回池里污染下一轮；二是结果规范化——SWAN 在 Table 7 里重跑审计了 3,318 次池服务调用，零次错误，但仍有 5 次落在调用本身未固定的非确定输出上（2 次打印当前时间的 Django 测试、3 次没写 <code>ORDER BY</code> 或 <code>LIMIT</code> 并列顺序未固定的 SQL）。契约里必须剔除耗时和地址等噪声字段，并对无序集合按稳定键排序。</p>
+<h3 id="坑二不做预算门禁硬拉宽反而把后端拖垮"><a href="#坑二不做预算门禁硬拉宽反而把后端拖垮" class="headerlink" title="坑二：不做预算门禁硬拉宽，反而把后端拖垮"></a>坑二：不做预算门禁硬拉宽，反而把后端拖垮</h3>
+<p>看到宽域有效，很容易想干脆一律拉整表或整目录。SWAN 的消融实验（Table 3 和 Appendix F.1）给出了反例：拿掉成本门禁后，BIRD-Bigscale 隐藏的工具时间直接从 29.5% 掉到 10.5%，因为几十万行的大表扫描赶不上思考结束，还在后端跟真实查询抢 I/O；SWE-bench Verified 的后台池工作量也暴涨了 3.7 倍（从串行工具时间的 5.82 倍飙到 21.73 倍）。</p>
+<p>即便开了门禁，SWAN 后台池总工作量仍是串行工具时间的 4.36 到 9.18 倍（Table 6），本质是拿富余的 CPU 和后台并发换关键路径延迟。在共享 H200 与 16 vCPU 的压测里（Appendix F.5），它到 32 路并发仍为正收益，到 64 路并发就逼近盈亏平衡点了。碰到按次计费或带限流的第三方 API，预算还得套上配额上限，并给耗时可能倒挂的工具配好 <code>sib</code> 和在途竞速。</p>
+<h3 id="坑三忽略阿姆达尔定律和部署门槛在不该用的地方硬上"><a href="#坑三忽略阿姆达尔定律和部署门槛在不该用的地方硬上" class="headerlink" title="坑三：忽略阿姆达尔定律和部署门槛，在不该用的地方硬上"></a>坑三：忽略阿姆达尔定律和部署门槛，在不该用的地方硬上</h3>
+<p>端到端收益受阿姆达尔定律封顶：<code>speedup &lt;= 1 / (1 - f * s) &lt;= 1 / (1 - s)</code>，其中 <code>s</code> 是工具耗时占比，<code>f</code> 是藏掉的工具时间比例。SWE-bench Verified 上思考占了 96% 以上，测试只占 <code>s = 3.26%</code>，所以哪怕 SWAN 藏掉 85.7% 测试时间（拿回 70% 理论可省空间），端到端也只快了 <code>1.023x</code>；等解码变快、工具占比拉高后收益才会放大——在 GAIA 上叠用 n-gram 推测解码让解码快 1.72 倍后，工具占比从 9.77% 升到 15.91%，SWAN 的端到端加速比也从 <code>1.065x</code> 涨到 <code>1.091x</code>（Appendix F.3）。</p>
+<p>SPORK 第 6.6 节也标出了两条无效红线：关闭思考模式（no-think）时主路解码只有 0.3–0.9 秒，没有重叠窗口，硬发探针反而拖慢到 <code>0.79x</code>；本地毫秒级快工具比单次探针开销（复用前缀缓存后约 0.35 秒）还短，也没得藏。而且中途探针依赖自托管推理引擎（如 vLLM、SGLang）的并发前缀 KV 缓存共享——SPORK 实测要在主路吐出第一个流式 token 后再 fork，才能把探针耗时从 1.6 秒压到 0.35 秒并避开 2.5 倍 prefill 争抢。如果业务调的是公有云聊天 API，拿不到这类分叉能力，直接借用 SWAN 零解码成本的那一半——上下文预取加跨轮包含池和 <code>footprint</code> 写失效——在应用层用 TypeScript 就能立刻见效。</p>
+<h2 id="小结"><a href="#小结" class="headerlink" title="小结"></a>小结</h2>
+<p>给慢工具型推理 Agent 降延迟，把预取目标从“猜准参数”放宽到“预算内盖住宽域、命中后再无损裁剪”，才能打破早猜不准、晚猜不省的困局：</p>
+<ul>
+<li>用工具契约拆清查询键 <code>key</code>、依赖足迹 <code>footprint</code>、宽域阶梯和无损推导，在三个基准上能比精确匹配多藏掉 1.5 到 3.4 倍工具等待。</li>
+<li>落地守住四道边界：只预取自控的只读或沙盒工具（不盲信外部 MCP 的 <code>readOnlyHint</code>）、写前后双向清掉在途与就绪条目、用硬预算防后端过载、用 <code>sib</code> 与竞速兜住宽域变慢或报错。</li>
+<li>先量清楚工具占比 <code>s</code> 和思考重叠窗口；公有云 API 场景下，优先把零解码成本的上下文预取和跨轮包含池落进工具执行层。</li>
+</ul>
+<p>参考：</p>
+<ul>
+<li><a href="https://arxiv.org/abs/2612.00940" target="_blank" rel="noopener">Speculate Wide, Answer Narrow: Lossless Speculative Tool Execution for Reasoning Agents（arXiv:2612.00940, 2026-12-01）</a></li>
+<li><a href="https://arxiv.org/abs/2607.03333" target="_blank" rel="noopener">SPORK: Self-Speculative Forking to Accelerate Agentic LLM Inference（arXiv:2607.03333, 2026-07-03）</a></li>
+<li><a href="https://modelcontextprotocol.io/specification/2026-07-28/server/tools" target="_blank" rel="noopener">Tools — Model Context Protocol Specification (2026-07-28)</a></li>
+<li><a href="https://modelcontextprotocol.io/specification/2026-07-28/schema" target="_blank" rel="noopener">Schema Reference: ToolAnnotations — Model Context Protocol Specification (2026-07-28)</a></li>
+</ul>
+    </div>
+
+    <footer class="post-footer">
+        <div class="post-tags">
+          <a href="/agent/" rel="tag"># Agent</a>
+          <a href="/agent/" rel="tag"># 工具执行</a>
+          <a href="/agent/" rel="tag"># 性能优化</a>
+        </div>
+        <div class="post-nav">
+          <div class="post-nav-next post-nav-item">
+              <a href="/2026/12/10/coding-agent-process-adherence-and-hook-fsm/" rel="next" title="把流程规范写进 AGENTS.md，Coding Agent 为什么只听一半：跨步规则与 Hook 状态机">
+                <i class="fa fa-chevron-left"></i> 把流程规范写进 AGENTS.md，Coding Agent 为什么只听一半：跨步规则与 Hook 状态机
+              </a>
+          </div>
+          <span class="post-nav-divider"></span>
+          <div class="post-nav-prev post-nav-item">
+              
+          </div>
+        </div>
+    </footer>
+  </div>
+  
+  
+  
+  </article>
+
+
+
+    <div class="post-spread">
+      
+    </div>
+  </div>
+
+
+          </div>
+          
+
+
+          
+
+  
+
+
+
+        </div>
+        
+          
+  
+  <div class="sidebar-toggle">
+    <div class="sidebar-toggle-line-wrap">
+      <span class="sidebar-toggle-line sidebar-toggle-line-first"></span>
+      <span class="sidebar-toggle-line sidebar-toggle-line-middle"></span>
+      <span class="sidebar-toggle-line sidebar-toggle-line-last"></span>
+    </div>
+  </div>
+
+  <aside id="sidebar" class="sidebar">
+    
+    <div class="sidebar-inner">
+
+      
+
+      
+        <ul class="sidebar-nav motion-element">
+          <li class="sidebar-nav-toc sidebar-nav-active" data-target="post-toc-wrap">
+            文章目录
+          </li>
+          <li class="sidebar-nav-overview" data-target="site-overview-wrap">
+            站点概览
+          </li>
+        </ul>
+      
+
+      <section class="site-overview-wrap sidebar-panel">
+        <div class="site-overview">
+          <div class="site-author motion-element" itemprop="author" itemscope itemtype="http://schema.org/Person">
+            
+              <img class="site-author-image" itemprop="image"
+                src="https://cdn.jsdelivr.net/gh/yc2hang/cdn-assets/avatar/avatar.jpg"
+                alt="ycblue" />
+            
+              <p class="site-author-name" itemprop="name">ycblue</p>
+              <p class="site-description motion-element" itemprop="description">stay hungry, stay foolish</p>
+          </div>
+
+          <nav class="site-state motion-element">
+
+            
+              <div class="site-state-item site-state-posts">
+              
+                <a href="/archives/%7C%7Carchive">
+              
+                  <span class="site-state-item-count">30</span>
+                  <span class="site-state-item-name">日志</span>
+                </a>
+              </div>
+            
+
+            
+              
+              
+              <div class="site-state-item site-state-categories">
+                <a href="/categories/index.html">
+                  <span class="site-state-item-count">3</span>
+                  <span class="site-state-item-name">分类</span>
+                </a>
+              </div>
+            
+
+            
+              
+              
+              <div class="site-state-item site-state-tags">
+                <a href="/tags/index.html">
+                  <span class="site-state-item-count">14</span>
+                  <span class="site-state-item-name">标签</span>
+                </a>
+              </div>
+            
+
+          </nav>
+
+          
+
+          
+            <div class="links-of-author motion-element">
+                
+                  <span class="links-of-author-item">
+                    <a href="https://github.com/yc2hang" target="_blank" title="GitHub">
+                      
+                        <i class="fa fa-fw fa-github"></i>GitHub</a>
+                  </span>
+                
+                  <span class="links-of-author-item">
+                    <a href="mailto:yc2hangycz@gmail.com" target="_blank" title="E-Mail">
+                      
+                        <i class="fa fa-fw fa-envelope"></i>E-Mail</a>
+                  </span>
+                
+            </div>
+          
+
+          
+          
+
+          
+          
+
+          
+
+        </div>
+      </section>
+
+      
+      <!--noindex-->
+        <section class="post-toc-wrap motion-element sidebar-panel sidebar-panel-active">
+          <div class="post-toc">
+
+            
+              
+            
+
+            
+              <div class="post-toc-content"><ol class="nav"><li class="nav-item nav-level-2"><a class="nav-link" href="#为什么精确匹配卡死在早猜不准晚猜不省"><span class="nav-number">1.</span> <span class="nav-text">为什么“精确匹配”卡死在早猜不准、晚猜不省</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#SWAN-的四个核心齿轮"><span class="nav-number">2.</span> <span class="nav-text">SWAN 的四个核心齿轮</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#最小可运行示例用-TypeScript-实现宽域预取与包含服务池"><span class="nav-number">3.</span> <span class="nav-text">最小可运行示例：用 TypeScript 实现宽域预取与包含服务池</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#落地时容易踩的三个坑"><span class="nav-number">4.</span> <span class="nav-text">落地时容易踩的三个坑</span></a><ol class="nav-child"><li class="nav-item nav-level-3"><a class="nav-link" href="#坑一把外部-MCP-工具的-readOnlyHint-当免死金牌或漏拦写前的在途预取"><span class="nav-number">4.1.</span> <span class="nav-text">坑一：把外部 MCP 工具的 readOnlyHint 当免死金牌，或漏拦写前的在途预取</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#坑二不做预算门禁硬拉宽反而把后端拖垮"><span class="nav-number">4.2.</span> <span class="nav-text">坑二：不做预算门禁硬拉宽，反而把后端拖垮</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#坑三忽略阿姆达尔定律和部署门槛在不该用的地方硬上"><span class="nav-number">4.3.</span> <span class="nav-text">坑三：忽略阿姆达尔定律和部署门槛，在不该用的地方硬上</span></a></li></ol></li><li class="nav-item nav-level-2"><a class="nav-link" href="#小结"><span class="nav-number">5.</span> <span class="nav-text">小结</span></a></li></ol></div>
+            
+
+          </div>
+        </section>
+      <!--/noindex-->
+      
+
+      
+
+    </div>
+  </aside>
+
+
+        
+      </div>
+    </main>
+
+    <footer id="footer" class="footer">
+      <div class="footer-inner">
+        <div class="copyright">&copy; <span itemprop="copyrightYear">2025</span>
+  <span class="with-love">
+    <i class="fa fa-heart"></i>
+  </span>
+  <span class="author" itemprop="copyrightHolder">ycblue</span>
+
+  
+</div>
+
+
+  <div class="powered-by">由 <a class="theme-link" target="_blank" href="https://hexo.io">Hexo</a> 强力驱动</div>
+
+
+
+  <span class="post-meta-divider">|</span>
+
+
+
+  <div class="theme-info">主题 &mdash; <a class="theme-link" target="_blank" href="https://github.com/iissnan/hexo-theme-next">NexT.Mist</a> v5.1.4</div>
+
+
+
+
+        
+
+
+
+
+
+
+
+        
+      </div>
+    </footer>
+
+    
+      <div class="back-to-top">
+        <i class="fa fa-arrow-up"></i>
+        
+      </div>
+    
+
+    
+
+  </div>
+
+  
+
+<script type="text/javascript">
+  if (Object.prototype.toString.call(window.Promise) !== '[object Function]') {
+    window.Promise = null;
+  }
+</script>
+
+
+
+
+
+
+
+
+
+  
+
+
+  
+
+
+
+
+
+
+
+
+
+
+
+  
+  
+    <script type="text/javascript" src="/lib/jquery/index.js?v=2.1.3"></script>
+  
+
+  
+  
+    <script type="text/javascript" src="/lib/fastclick/lib/fastclick.min.js?v=1.0.6"></script>
+  
+
+  
+  
+    <script type="text/javascript" src="/lib/jquery_lazyload/jquery.lazyload.js?v=1.9.7"></script>
+  
+
+  
+  
+    <script type="text/javascript" src="/lib/velocity/velocity.min.js?v=1.2.1"></script>
+  
+
+  
+  
+    <script type="text/javascript" src="/lib/velocity/velocity.ui.min.js?v=1.2.1"></script>
+  
+
+  
+  
+    <script type="text/javascript" src="/lib/fancybox/source/jquery.fancybox.pack.js?v=2.1.5"></script>
+  
+
+  
+  
+    <script type="text/javascript" src="/lib/canvas-nest/canvas-nest.min.js"></script>
+  
+
+
+  
+
+
+  <script type="text/javascript" src="/js/src/utils.js?v=5.1.4"></script>
+
+  <script type="text/javascript" src="/js/src/motion.js?v=5.1.4"></script>
+
+
+
+  
+  
+
+  
+  <script type="text/javascript" src="/js/src/scrollspy.js?v=5.1.4"></script>
+<script type="text/javascript" src="/js/src/post-details.js?v=5.1.4"></script>
+
+
+
+  
+
+
+  <script type="text/javascript" src="/js/src/bootstrap.js?v=5.1.4"></script>
+
+
+
+  
+
+
+  
+
+
+
+
+	
+
+
+
+
+
+  
+
+
+
+
+
+  
+
+
+
+
+
+
+
+
+
+
+
+
+  
+
+  <script type="text/javascript">
+    // Popup Window;
+    var isfetched = false;
+    var isXml = true;
+    // Search DB path;
+    var search_path = "search.xml";
+    if (search_path.length === 0) {
+      search_path = "search.xml";
+    } else if (/json$/i.test(search_path)) {
+      isXml = false;
+    }
+    var path = "/" + search_path;
+    // monitor main search box;
+
+    var onPopupClose = function (e) {
+      $('.popup').hide();
+      $('#local-search-input').val('');
+      $('.search-result-list').remove();
+      $('#no-result').remove();
+      $(".local-search-pop-overlay").remove();
+      $('body').css('overflow', '');
+    }
+
+    function proceedsearch() {
+      $("body")
+        .append('<div class="search-popup-overlay local-search-pop-overlay"></div>')
+        .css('overflow', 'hidden');
+      $('.search-popup-overlay').click(onPopupClose);
+      $('.popup').toggle();
+      var $localSearchInput = $('#local-search-input');
+      $localSearchInput.attr("autocapitalize", "none");
+      $localSearchInput.attr("autocorrect", "off");
+      $localSearchInput.focus();
+    }
+
+    // search function;
+    var searchFunc = function(path, search_id, content_id) {
+      'use strict';
+
+      // start loading animation
+      $("body")
+        .append('<div class="search-popup-overlay local-search-pop-overlay">' +
+          '<div id="search-loading-icon">' +
+          '<i class="fa fa-spinner fa-pulse fa-5x fa-fw"></i>' +
+          '</div>' +
+          '</div>')
+        .css('overflow', 'hidden');
+      $("#search-loading-icon").css('margin', '20% auto 0 auto').css('text-align', 'center');
+
+      $.ajax({
+        url: path,
+        dataType: isXml ? "xml" : "json",
+        async: true,
+        success: function(res) {
+          // get the contents from search data
+          isfetched = true;
+          $('.popup').detach().appendTo('.header-inner');
+          var datas = isXml ? $("entry", res).map(function() {
+            return {
+              title: $("title", this).text(),
+              content: $("content",this).text(),
+              url: $("url" , this).text()
+            };
+          }).get() : res;
+          var input = document.getElementById(search_id);
+          var resultContent = document.getElementById(content_id);
+          var inputEventFunction = function() {
+            var searchText = input.value.trim().toLowerCase();
+            var keywords = searchText.split(/[\s\-]+/);
+            if (keywords.length > 1) {
+              keywords.push(searchText);
+            }
+            var resultItems = [];
+            if (searchText.length > 0) {
+              // perform local searching
+              datas.forEach(function(data) {
+                var isMatch = false;
+                var hitCount = 0;
+                var searchTextCount = 0;
+                var title = data.title.trim();
+                var titleInLowerCase = title.toLowerCase();
+                var content = data.content.trim().replace(/<[^>]+>/g,"");
+                var contentInLowerCase = content.toLowerCase();
+                var articleUrl = decodeURIComponent(data.url);
+                var indexOfTitle = [];
+                var indexOfContent = [];
+                // only match articles with not empty titles
+                if(title != '') {
+                  keywords.forEach(function(keyword) {
+                    function getIndexByWord(word, text, caseSensitive) {
+                      var wordLen = word.length;
+                      if (wordLen === 0) {
+                        return [];
+                      }
+                      var startPosition = 0, position = [], index = [];
+                      if (!caseSensitive) {
+                        text = text.toLowerCase();
+                        word = word.toLowerCase();
+                      }
+                      while ((position = text.indexOf(word, startPosition)) > -1) {
+                        index.push({position: position, word: word});
+                        startPosition = position + wordLen;
+                      }
+                      return index;
+                    }
+
+                    indexOfTitle = indexOfTitle.concat(getIndexByWord(keyword, titleInLowerCase, false));
+                    indexOfContent = indexOfContent.concat(getIndexByWord(keyword, contentInLowerCase, false));
+                  });
+                  if (indexOfTitle.length > 0 || indexOfContent.length > 0) {
+                    isMatch = true;
+                    hitCount = indexOfTitle.length + indexOfContent.length;
+                  }
+                }
+
+                // show search results
+
+                if (isMatch) {
+                  // sort index by position of keyword
+
+                  [indexOfTitle, indexOfContent].forEach(function (index) {
+                    index.sort(function (itemLeft, itemRight) {
+                      if (itemRight.position !== itemLeft.position) {
+                        return itemRight.position - itemLeft.position;
+                      } else {
+                        return itemLeft.word.length - itemRight.word.length;
+                      }
+                    });
+                  });
+
+                  // merge hits into slices
+
+                  function mergeIntoSlice(text, start, end, index) {
+                    var item = index[index.length - 1];
+                    var position = item.position;
+                    var word = item.word;
+                    var hits = [];
+                    var searchTextCountInSlice = 0;
+                    while (position + word.length <= end && index.length != 0) {
+                      if (word === searchText) {
+                        searchTextCountInSlice++;
+                      }
+                      hits.push({position: position, length: word.length});
+                      var wordEnd = position + word.length;
+
+                      // move to next position of hit
+
+                      index.pop();
+                      while (index.length != 0) {
+                        item = index[index.length - 1];
+                        position = item.position;
+                        word = item.word;
+                        if (wordEnd > position) {
+                          index.pop();
+                        } else {
+                          break;
+                        }
+                      }
+                    }
+                    searchTextCount += searchTextCountInSlice;
+                    return {
+                      hits: hits,
+                      start: start,
+                      end: end,
+                      searchTextCount: searchTextCountInSlice
+                    };
+                  }
+
+                  var slicesOfTitle = [];
+                  if (indexOfTitle.length != 0) {
+                    slicesOfTitle.push(mergeIntoSlice(title, 0, title.length, indexOfTitle));
+                  }
+
+                  var slicesOfContent = [];
+                  while (indexOfContent.length != 0) {
+                    var item = indexOfContent[indexOfContent.length - 1];
+                    var position = item.position;
+                    var word = item.word;
+                    // cut out 100 characters
+                    var start = position - 20;
+                    var end = position + 80;
+                    if(start < 0){
+                      start = 0;
+                    }
+                    if (end < position + word.length) {
+                      end = position + word.length;
+                    }
+                    if(end > content.length){
+                      end = content.length;
+                    }
+                    slicesOfContent.push(mergeIntoSlice(content, start, end, indexOfContent));
+                  }
+
+                  // sort slices in content by search text's count and hits' count
+
+                  slicesOfContent.sort(function (sliceLeft, sliceRight) {
+                    if (sliceLeft.searchTextCount !== sliceRight.searchTextCount) {
+                      return sliceRight.searchTextCount - sliceLeft.searchTextCount;
+                    } else if (sliceLeft.hits.length !== sliceRight.hits.length) {
+                      return sliceRight.hits.length - sliceLeft.hits.length;
+                    } else {
+                      return sliceLeft.start - sliceRight.start;
+                    }
+                  });
+
+                  // select top N slices in content
+
+                  var upperBound = parseInt('1');
+                  if (upperBound >= 0) {
+                    slicesOfContent = slicesOfContent.slice(0, upperBound);
+                  }
+
+                  // highlight title and content
+
+                  function highlightKeyword(text, slice) {
+                    var result = '';
+                    var prevEnd = slice.start;
+                    slice.hits.forEach(function (hit) {
+                      result += text.substring(prevEnd, hit.position);
+                      var end = hit.position + hit.length;
+                      result += '<b class="search-keyword">' + text.substring(hit.position, end) + '</b>';
+                      prevEnd = end;
+                    });
+                    result += text.substring(prevEnd, slice.end);
+                    return result;
+                  }
+
+                  var resultItem = '';
+
+                  if (slicesOfTitle.length != 0) {
+                    resultItem += "<li><a href='" + articleUrl + "' class='search-result-title'>" + highlightKeyword(title, slicesOfTitle[0]) + "</a>";
+                  } else {
+                    resultItem += "<li><a href='" + articleUrl + "' class='search-result-title'>" + title + "</a>";
+                  }
+
+                  slicesOfContent.forEach(function (slice) {
+                    resultItem += "<a href='" + articleUrl + "'>" +
+                      "<p class=\"search-result\">" + highlightKeyword(content, slice) +
+                      "...</p>" + "</a>";
+                  });
+
+                  resultItem += "</li>";
+                  resultItems.push({
+                    item: resultItem,
+                    searchTextCount: searchTextCount,
+                    hitCount: hitCount,
+                    id: resultItems.length
+                  });
+                }
+              })
+            };
+            if (keywords.length === 1 && keywords[0] === "") {
+              resultContent.innerHTML = '<div id="no-result"><i class="fa fa-search fa-5x" /></div>'
+            } else if (resultItems.length === 0) {
+              resultContent.innerHTML = '<div id="no-result"><i class="fa fa-frown-o fa-5x" /></div>'
+            } else {
+              resultItems.sort(function (resultLeft, resultRight) {
+                if (resultLeft.searchTextCount !== resultRight.searchTextCount) {
+                  return resultRight.searchTextCount - resultLeft.searchTextCount;
+                } else if (resultLeft.hitCount !== resultRight.hitCount) {
+                  return resultRight.hitCount - resultLeft.hitCount;
+                } else {
+                  return resultRight.id - resultLeft.id;
+                }
+              });
+              var searchResultList = '<ul class=\"search-result-list\">';
+              resultItems.forEach(function (result) {
+                searchResultList += result.item;
+              })
+              searchResultList += "</ul>";
+              resultContent.innerHTML = searchResultList;
+            }
+          }
+
+          if ('auto' === 'auto') {
+            input.addEventListener('input', inputEventFunction);
+          } else {
+            $('.search-icon').click(inputEventFunction);
+            input.addEventListener('keypress', function (event) {
+              if (event.keyCode === 13) {
+                inputEventFunction();
+              }
+            });
+          }
+
+          // remove loading animation
+          $(".local-search-pop-overlay").remove();
+          $('body').css('overflow', '');
+
+          proceedsearch();
+        }
+      });
+    }
+
+    // handle and trigger popup window;
+    $('.popup-trigger').click(function(e) {
+      e.stopPropagation();
+      if (isfetched === false) {
+        searchFunc(path, 'local-search-input', 'local-search-result');
+      } else {
+        proceedsearch();
+      };
+    });
+
+    $('.popup-btn-close').click(onPopupClose);
+    $('.popup').click(function(e){
+      e.stopPropagation();
+    });
+    $(document).on('keyup', function (event) {
+      var shouldDismissSearchPopup = event.which === 27 &&
+        $('.search-popup').is(':visible');
+      if (shouldDismissSearchPopup) {
+        onPopupClose();
+      }
+    });
+  </script>
+
+
+
+
+
+  
+
+  
+
+  
+
+  
+  
+
+  
+
+  
+
+  
+
+</body>
+</html>

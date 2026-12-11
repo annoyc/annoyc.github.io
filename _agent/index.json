@@ -1,5 +1,16 @@
 [
   {
+    "title": "Agent 等工具太慢，为什么光靠“猜准参数”预执行不够：宽域预取、可证明包含与写失效",
+    "date": "2026-12-11",
+    "url": "/2026/12/11/speculate-wide-answer-narrow-tool-execution/",
+    "tags": [
+      "Agent",
+      "工具执行",
+      "性能优化"
+    ],
+    "file": "2026-12-11-speculate-wide-answer-narrow-tool-execution.md"
+  },
+  {
     "title": "把流程规范写进 AGENTS.md，Coding Agent 为什么只听一半：跨步规则与 Hook 状态机",
     "date": "2026-12-10",
     "url": "/2026/12/10/coding-agent-process-adherence-and-hook-fsm/",
