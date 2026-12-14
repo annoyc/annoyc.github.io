@@ -1,5 +1,16 @@
 [
   {
+    "title": "长任务 Agent 跑一半崩了别重头再来：持久执行、确定性重放与步骤边界",
+    "date": "2026-12-14",
+    "url": "/2026/12/14/durable-agent-deterministic-replay-and-step-boundaries/",
+    "tags": [
+      "Agent",
+      "Durable Execution",
+      "架构设计"
+    ],
+    "file": "2026-12-14-durable-agent-deterministic-replay-and-step-boundaries.md"
+  },
+  {
     "title": "Agent 等工具太慢，为什么光靠“猜准参数”预执行不够：宽域预取、可证明包含与写失效",
     "date": "2026-12-11",
     "url": "/2026/12/11/speculate-wide-answer-narrow-tool-execution/",

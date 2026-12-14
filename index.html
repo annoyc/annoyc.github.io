@@ -270,6 +270,37 @@
 <!--agent-daily:start-->
   <article class="post post-type-normal" itemscope itemtype="http://schema.org/Article">
   <div class="post-block">
+    <link itemprop="mainEntityOfPage" href="http://yc-sky.top/2026/12/14/durable-agent-deterministic-replay-and-step-boundaries/">
+    <span hidden itemprop="publisher" itemscope itemtype="http://schema.org/Organization">
+      <meta itemprop="name" content="Yc的博客">
+    </span>
+      <header class="post-header">
+          <h1 class="post-title" itemprop="name headline">
+                <a class="post-title-link" href="/2026/12/14/durable-agent-deterministic-replay-and-step-boundaries/" itemprop="url">长任务 Agent 跑一半崩了别重头再来：持久执行、确定性重放与步骤边界</a></h1>
+          <div class="post-meta">
+            <span class="post-time">
+              <span class="post-meta-item-icon"><i class="fa fa-calendar-o"></i></span>
+              <time title="发表于" itemprop="dateCreated datePublished" datetime="2026-12-14T16:00:00+08:00">2026-12-14</time>
+            </span>
+          </div>
+      </header>
+    <div class="post-body" itemprop="articleBody">
+          <p>普通的内存版 Agent 循环一撞上 Serverless 超时、进程重启或几小时的人工审批就会前功尽弃。结合 Vercel AI SDK 7.1 的 WorkflowAgent、Workflow SDK v5 和 Temporal 的设计文档，拆解持久执行背后的事件日志、确定性重放与步骤边界，并写一个零依赖的 TypeScript 最小内核跑通五组故障恢复场景。</p>
+          <!--noindex-->
+          <div class="post-button text-center">
+            <a class="btn" href="/2026/12/14/durable-agent-deterministic-replay-and-step-boundaries/#more" rel="contents">
+              阅读全文 &raquo;
+            </a>
+          </div>
+          <!--/noindex-->
+    </div>
+    <footer class="post-footer">
+        <div class="post-eof"></div>
+    </footer>
+  </div>
+  </article>
+  <article class="post post-type-normal" itemscope itemtype="http://schema.org/Article">
+  <div class="post-block">
     <link itemprop="mainEntityOfPage" href="http://yc-sky.top/2026/12/11/speculate-wide-answer-narrow-tool-execution/">
     <span hidden itemprop="publisher" itemscope itemtype="http://schema.org/Organization">
       <meta itemprop="name" content="Yc的博客">
@@ -382,37 +413,6 @@
           <!--noindex-->
           <div class="post-button text-center">
             <a class="btn" href="/2026/12/08/mcp-cross-tool-chains-and-deterministic-gates/#more" rel="contents">
-              阅读全文 &raquo;
-            </a>
-          </div>
-          <!--/noindex-->
-    </div>
-    <footer class="post-footer">
-        <div class="post-eof"></div>
-    </footer>
-  </div>
-  </article>
-  <article class="post post-type-normal" itemscope itemtype="http://schema.org/Article">
-  <div class="post-block">
-    <link itemprop="mainEntityOfPage" href="http://yc-sky.top/2026/12/05/steering-running-agent-steer-vs-queue/">
-    <span hidden itemprop="publisher" itemscope itemtype="http://schema.org/Organization">
-      <meta itemprop="name" content="Yc的博客">
-    </span>
-      <header class="post-header">
-          <h1 class="post-title" itemprop="name headline">
-                <a class="post-title-link" href="/2026/12/05/steering-running-agent-steer-vs-queue/" itemprop="url">运行中的 Agent 跑偏了，别只会点停止重来：中途纠偏（steer）与排队跟进（queue）</a></h1>
-          <div class="post-meta">
-            <span class="post-time">
-              <span class="post-meta-item-icon"><i class="fa fa-calendar-o"></i></span>
-              <time title="发表于" itemprop="dateCreated datePublished" datetime="2026-12-05T16:00:00+08:00">2026-12-05</time>
-            </span>
-          </div>
-      </header>
-    <div class="post-body" itemprop="articleBody">
-          <p>写多步工具调用的 Agent，以前看到模型走偏，用户只能干等整轮结束或者点停止重来。结合 Vercel AI SDK 7.1（12 月 3 日发布）的 experimental_createSteering() 源码与 OpenAI Codex App Server 的 turn/steer 协议，拆解为什么中途输入必须拆成 steer 与 queue 两条通道、两阶段回执怎么防竞态谎报，以及落地时必须避开的三个工程坑。</p>
-          <!--noindex-->
-          <div class="post-button text-center">
-            <a class="btn" href="/2026/12/05/steering-running-agent-steer-vs-queue/#more" rel="contents">
               阅读全文 &raquo;
             </a>
           </div>
