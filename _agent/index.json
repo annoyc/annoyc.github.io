@@ -1,5 +1,17 @@
 [
   {
+    "title": "RAG 加了问题改写，为什么精确题反倒被挤下去了：等权 RRF 稀释、术语漂移与置信度门控",
+    "date": "2026-12-16",
+    "url": "/2026/12/16/query-rewrite-rrf-dilution-and-gated-rewriting/",
+    "tags": [
+      "Agent",
+      "RAG",
+      "Query Rewriting",
+      "数问工作台"
+    ],
+    "file": "2026-12-16-query-rewrite-rrf-dilution-and-gated-rewriting.md"
+  },
+  {
     "title": "长任务 Agent 跑一半崩了别重头再来：持久执行、确定性重放与步骤边界",
     "date": "2026-12-14",
     "url": "/2026/12/14/durable-agent-deterministic-replay-and-step-boundaries/",

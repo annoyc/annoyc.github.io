@@ -1,0 +1,1059 @@
+<!DOCTYPE html>
+
+
+
+  
+
+
+<html class="theme-next mist use-motion" lang="zh-Hans">
+<head>
+  <meta charset="UTF-8"/>
+<meta http-equiv="X-UA-Compatible" content="IE=edge" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1"/>
+<meta name="theme-color" content="#222">
+
+
+
+
+
+
+
+
+
+<meta http-equiv="Cache-Control" content="no-transform" />
+<meta http-equiv="Cache-Control" content="no-siteapp" />
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  
+  
+  <link href="/lib/fancybox/source/jquery.fancybox.css?v=2.1.5" rel="stylesheet" type="text/css" />
+
+
+
+
+
+
+
+<link href="/lib/font-awesome/css/font-awesome.min.css?v=4.6.2" rel="stylesheet" type="text/css" />
+
+<link href="/css/main.css?v=5.1.4" rel="stylesheet" type="text/css" />
+
+
+  <link rel="apple-touch-icon" sizes="180x180" href="/images/apple-touch-icon-next.png?v=5.1.4">
+
+
+  <link rel="icon" type="image/png" sizes="32x32" href="/images/favicon-32x32-next.png?v=5.1.4">
+
+
+  <link rel="icon" type="image/png" sizes="16x16" href="/images/favicon-16x16-next.png?v=5.1.4">
+
+
+  <link rel="mask-icon" href="/images/logo.svg?v=5.1.4" color="#222">
+
+
+
+
+
+  <meta name="keywords" content="Agent,RAG,Query Rewriting,数问工作台," />
+
+
+
+
+
+
+
+
+
+
+<meta name="description" content="给数问工作台的知识库检索加上 LLM 问题改写与 RRF 多路融合后，口语化提问的 Hit@1 从 22.2% 涨到了 72.2%，但逐题翻评测日志却发现三个反噬：原本排第一的精确条款被等权投票挤下去了，库外问题被扩词捅穿了门槛，一半本来 1 毫秒就能命中的题也白白多花 700 多毫秒。结合 89 题评测与两篇 2026 年论文，拆解加权 RRF 与置信度门控。">
+<meta property="og:type" content="article">
+<meta property="og:title" content="RAG 加了问题改写，为什么精确题反倒被挤下去了：等权 RRF 稀释、术语漂移与置信度门控">
+<meta property="og:url" content="http://yc-sky.top/2026/12/16/query-rewrite-rrf-dilution-and-gated-rewriting/index.html">
+<meta property="og:site_name" content="Yc的博客">
+<meta property="og:description" content="给数问工作台的知识库检索加上 LLM 问题改写与 RRF 多路融合后，口语化提问的 Hit@1 从 22.2% 涨到了 72.2%，但逐题翻评测日志却发现三个反噬：原本排第一的精确条款被等权投票挤下去了，库外问题被扩词捅穿了门槛，一半本来 1 毫秒就能命中的题也白白多花 700 多毫秒。结合 89 题评测与两篇 2026 年论文，拆解加权 RRF 与置信度门控。">
+<meta property="article:published_time" content="2026-12-16T08:00:00.000Z">
+<meta property="article:modified_time" content="2026-12-16T08:00:00.000Z">
+<meta property="article:author" content="ycblue">
+<meta property="article:tag" content="Agent">
+<meta property="article:tag" content="RAG">
+<meta property="article:tag" content="Query Rewriting">
+<meta property="article:tag" content="数问工作台">
+<meta name="twitter:card" content="summary">
+
+
+
+<script type="text/javascript" id="hexo.configurations">
+  var NexT = window.NexT || {};
+  var CONFIG = {
+    root: '/',
+    scheme: 'Mist',
+    version: '5.1.4',
+    sidebar: {"position":"left","display":"hide","offset":12,"b2t":false,"scrollpercent":false,"onmobile":false},
+    fancybox: true,
+    tabs: true,
+    motion: {"enable":true,"async":false,"transition":{"post_block":"fadeIn","post_header":"slideDownIn","post_body":"slideDownIn","coll_header":"slideLeftIn","sidebar":"slideUpIn"}},
+    duoshuo: {
+      userId: '0',
+      author: '博主'
+    },
+    algolia: {
+      applicationID: '',
+      apiKey: '',
+      indexName: '',
+      hits: {"per_page":10},
+      labels: {"input_placeholder":"Search for Posts","hits_empty":"We didn't find any results for the search: ${query}","hits_stats":"${hits} results found in ${time} ms"}
+    }
+  };
+</script>
+
+
+
+  <link rel="canonical" href="http://yc-sky.top/2026/12/16/query-rewrite-rrf-dilution-and-gated-rewriting/"/>
+
+
+
+
+
+  <title>RAG 加了问题改写，为什么精确题反倒被挤下去了：等权 RRF 稀释、术语漂移与置信度门控 | Yc的博客</title>
+  
+
+
+
+
+
+
+
+
+<meta name="generator" content="Hexo 4.2.0"></head>
+
+<body itemscope itemtype="http://schema.org/WebPage" lang="zh-Hans">
+
+  
+  
+    
+  
+
+  <div class="container sidebar-position-left page-post-detail">
+    <div class="headband"></div>
+
+    <header id="header" class="header" itemscope itemtype="http://schema.org/WPHeader">
+      <div class="header-inner"><div class="site-brand-wrapper">
+  <div class="site-meta ">
+    
+
+    <div class="custom-logo-site-title">
+      <a href="/"  class="brand" rel="start">
+        <span class="logo-line-before"><i></i></span>
+        <span class="site-title">Yc的博客</span>
+        <span class="logo-line-after"><i></i></span>
+      </a>
+    </div>
+      
+        <p class="site-subtitle"></p>
+      
+  </div>
+
+  <div class="site-nav-toggle">
+    <button>
+      <span class="btn-bar"></span>
+      <span class="btn-bar"></span>
+      <span class="btn-bar"></span>
+    </button>
+  </div>
+</div>
+
+<nav class="site-nav">
+  
+
+  
+    <ul id="menu" class="menu">
+      
+        
+        <li class="menu-item menu-item-home">
+          <a href="/" rel="section">
+            
+              <i class="menu-item-icon fa fa-fw fa-home"></i> <br />
+            
+            首页
+          </a>
+        </li>
+      
+        
+        <li class="menu-item menu-item-agent">
+          <a href="/agent/" rel="section">
+              <i class="menu-item-icon fa fa-fw fa-lightbulb-o"></i> <br />
+            Agent
+          </a>
+        </li>
+        <li class="menu-item menu-item-tags">
+          <a href="/tags/" rel="section">
+            
+              <i class="menu-item-icon fa fa-fw fa-tags"></i> <br />
+            
+            标签
+          </a>
+        </li>
+      
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives/" rel="section">
+            
+              <i class="menu-item-icon fa fa-fw fa-archive"></i> <br />
+            
+            归档
+          </a>
+        </li>
+      
+
+      
+        <li class="menu-item menu-item-search">
+          
+            <a href="javascript:;" class="popup-trigger">
+          
+            
+              <i class="menu-item-icon fa fa-search fa-fw"></i> <br />
+            
+            搜索
+          </a>
+        </li>
+      
+    </ul>
+  
+
+  
+    <div class="site-search">
+      
+  <div class="popup search-popup local-search-popup">
+  <div class="local-search-header clearfix">
+    <span class="search-icon">
+      <i class="fa fa-search"></i>
+    </span>
+    <span class="popup-btn-close">
+      <i class="fa fa-times-circle"></i>
+    </span>
+    <div class="local-search-input-wrapper">
+      <input autocomplete="off"
+             placeholder="搜索..." spellcheck="false"
+             type="text" id="local-search-input">
+    </div>
+  </div>
+  <div id="local-search-result"></div>
+</div>
+
+
+
+    </div>
+  
+</nav>
+
+
+
+ </div>
+    </header>
+
+    <main id="main" class="main">
+      <div class="main-inner">
+        <div class="content-wrap">
+          <div id="content" class="content">
+            
+
+  <div id="posts" class="posts-expand">
+    
+
+  
+
+  
+  
+  
+
+  <article class="post post-type-normal" itemscope itemtype="http://schema.org/Article">
+  
+  
+  
+  <div class="post-block">
+    <link itemprop="mainEntityOfPage" href="http://yc-sky.top/2026/12/16/query-rewrite-rrf-dilution-and-gated-rewriting/">
+
+    <span hidden itemprop="author" itemscope itemtype="http://schema.org/Person">
+      <meta itemprop="name" content="ycblue">
+      <meta itemprop="description" content="">
+      <meta itemprop="image" content="https://cdn.jsdelivr.net/gh/yc2hang/cdn-assets/avatar/avatar.jpg">
+    </span>
+
+    <span hidden itemprop="publisher" itemscope itemtype="http://schema.org/Organization">
+      <meta itemprop="name" content="Yc的博客">
+    </span>
+
+    
+      <header class="post-header">
+
+        
+        
+          <h1 class="post-title" itemprop="name headline">RAG 加了问题改写，为什么精确题反倒被挤下去了：等权 RRF 稀释、术语漂移与置信度门控</h1>
+        
+      </header>
+    
+
+    
+    
+    
+    <div class="post-body" itemprop="articleBody">
+<p>上个月给数问工作台的 BM25 检索加上联合相关性门槛（<code>coverage &gt;= 0.2 || matchedIdf &gt;= 6</code>）后，整体看还算体面：89 道评测题里，纯关键词基线的库内 Hit@5 到了 89.9%，库外空检索率保住了 90.0%。</p>
+<a id="more"></a>
+<p>可一旦把成绩按题型拆开，两块短板立刻露出来了。在 <a href="https://github.com/annoyc/deepseek-db-chat/blob/ce2d55eecbd4397e09b5504b768d75a82c2d1796/evals/knowledge/results/baseline-rewrite.md#L8-L18" target="_blank" rel="noopener"><code>baseline-rewrite.md</code></a> 里，18 道口语化转述题（<code>paraphrase</code>）的 Hit@1 只有 22.2%，MRR 只有 0.403；像“辅助服务的钱最后由谁来出？”“电表不准，校验的费用谁来出？”这种大白话，本地 BM25 直接返回 0 条，因为原文写的是“费用分摊”和“电能计量装置”。5 道多轮追问（<code>followup</code>）更干脆：上一轮刚问完“什么是爬坡服务？”，下一轮追问“它的费用怎么算？”，分词器盯着“它”字，Recall@10 只有 60.0%。</p>
+<p>顺着 Rewrite-Retrieve-Read（<code>arXiv:2305.14283</code>）和 RAG-Fusion（<code>arXiv:2402.03367</code>）的常见做法，我在数问工作台里加了问题改写和多路 RRF 融合。跑完 89 题，大盘涨得很漂亮：整体 Hit@1 从 73.4% 提到 84.8%，Recall@10 从 89.2% 拉到 98.1%，库内空检索直接从 6.3% 压到 0.0%；<code>paraphrase</code> 的 Hit@1 从 22.2% 飙到 72.2%，<code>followup</code> 的 Recall@10 冲到 100.0%。</p>
+<p>本以为这次升级稳了，结果我把 <code>baseline-rewrite.json</code> 和端到端回答日志逐题扒开对照，发现总分掩盖了三个挺扎眼的反噬：精确查找题（<code>lookup</code>）的 Hit@1 从 100.0% 掉到了 96.3%，术语定义题（<code>definition</code>）的 Hit@1 从 78.6% 掉到了 71.4%，库外空检索防线从 90.0% 退回 80.0%，检索阶段的中位耗时还从不到 1 ms 跳到了 718 ms。</p>
+<h2 id="数问工作台是怎么改写的以及为什么还会退化"><a href="#数问工作台是怎么改写的以及为什么还会退化" class="headerlink" title="数问工作台是怎么改写的，以及为什么还会退化"></a>数问工作台是怎么改写的，以及为什么还会退化</h2>
+<p>先看当前仓库里的真实实现。我在 <a href="https://github.com/annoyc/deepseek-db-chat/blob/ce2d55eecbd4397e09b5504b768d75a82c2d1796/src/server/knowledge/query-analysis.ts#L12-L66" target="_blank" rel="noopener"><code>src/server/knowledge/query-analysis.ts</code></a> 里让模型用 JSON mode 加 Zod 校验，一次吐出三个字段：<code>standalone</code> 结合最近 6 轮对话补全指代（先用 <code>stripCitationMarkers</code> 剥掉旧回答里的 <code>[1]</code> 角标防止干扰），<code>subQuestions</code> 最多拆 3 个子问题，<code>keywords</code> 最多扩展 8 个规则术语。</p>
+<p>写 <code>retrievalQueries</code> 时，我其实留了个心眼，把用户的原问题死死钉在数组第一位，去重后最多保留 6 条查询，甚至在代码里写了一句注释：<code>The original question always stays first so a poor rewrite can only add recall</code>。到了 <a href="https://github.com/annoyc/deepseek-db-chat/blob/ce2d55eecbd4397e09b5504b768d75a82c2d1796/src/server/knowledge/retriever.ts#L39-L107" target="_blank" rel="noopener"><code>src/server/knowledge/retriever.ts</code></a>，每条查询各自跑一遍带门槛的 BM25（各取前 30 条候选），再用 Cormack 等人在 SIGIR 2009 提出的经典 Reciprocal Rank Fusion 公式 <code>1 / (60 + rank)</code> 合并排名；<a href="https://github.com/annoyc/deepseek-db-chat/blob/ce2d55eecbd4397e09b5504b768d75a82c2d1796/src/server/knowledge/pipeline.ts#L111-L129" target="_blank" rel="noopener"><code>src/server/knowledge/pipeline.ts</code></a> 则做了基础兜底：<code>concise</code> 模式首轮不改写，超时或报错静默退回原问题。</p>
+<p>看上去已经把原问题留在队列里了，为什么精确题还是会掉名次？2026 年的两篇实证论文刚好把背后的机理说透了。</p>
+<p>第一篇是 3 月的 <code>arXiv:2603.13301</code>（<em>Not All Queries Need Rewriting</em>）。作者在三个 BEIR 基准上测了无检索反馈的单步 Prompt 改写，发现效果高度依赖领域：在术语杂乱的 TREC-COVID 上，nDCG@10 涨了 5.1%；但在本身就偏专业精准的金融问答 FiQA 上，nDCG@10 反倒掉了 9.0%（<code>p &lt; 0.001</code>，换 Ministral 8B 降 10.3%，GPT-4o-mini 降 7.7%）。原因在于 95% 的改写都会发生词汇替换，原问题已经对准文档术语时，扩写反倒会稀释词面和语义对齐。论文 Table 7 还对照了提示词松紧：保守要求保留原术语的 Minimal 提示词伤害率是 23.6%，放开鼓励补充展开的 Aggressive 提示词伤害率直接翻到 42.4%。</p>
+<p>第二篇是 ServiceNow 团队 9 月发的 <code>arXiv:2609.05637</code>（<em>Better Together</em>）。他们在 HotpotQA、AmbigNQ 和 512K 文档的 EnterpriseRAG-Bench 上测了多路改写融合：在长尾企业库上，四路联合把 HIT@10 从 39.22 拉到了 51.70（+12.5）；可同一套融合放到 AmbigNQ 上，效果比最强单路低了 2.4 分（<code>p &lt; 0.001</code>）。作者在第六节拆出了原因：当多条改写跑出来的候选列表高度重叠时，那些在各路里都排前排、但其实并非核心答案的周边文档会被叠加顶上去，把少数真正相关的文档挤出窗口。RAG-Fusion 原论文（<code>arXiv:2402.03367</code>）也在摘要里提醒过，一旦派生查询和原问题相关性不够，结果就会跑偏。</p>
+<p><code>arXiv:2609.05637</code> 给出的工程解法很朴素：置信度门控路由（confidence-gated router）。先拿基线检索跑一遍，只在基线自己的 top-1 得分低于阈值时才触发改写和融合。在他们的模拟实验里（Table 6），企业库只对 39.0% 的查询付了改写成本（少调约 2.6 倍模型），就拿回了一半融合增益（HIT@10 +4.33，下游回答 F1 提高 1.92）；在 AmbigNQ 上只触发了 7.2%，直接绕过了盲目合并的负优化。</p>
+<h2 id="最小可运行示例置信度门控与带预算的加权-RRF"><a href="#最小可运行示例置信度门控与带预算的加权-RRF" class="headerlink" title="最小可运行示例：置信度门控与带预算的加权 RRF"></a>最小可运行示例：置信度门控与带预算的加权 RRF</h2>
+<p>前端同学对“先查本地缓存，命中且可信就不发远端请求”这套短路逻辑非常熟。把同样思路落到 RAG 检索层，再给 RRF 加上原问题权重和派生查询总权重预算（防止 5 条同质改写形成“五打一”），核心代码其实不到 150 行。下面这段零依赖 TypeScript 在 Node v22.19.0（<code>node --experimental-strip-types</code>）上可以直接跑通四组断言：</p>
+<figure class="highlight typescript"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br><span class="line">30</span><br><span class="line">31</span><br><span class="line">32</span><br><span class="line">33</span><br><span class="line">34</span><br><span class="line">35</span><br><span class="line">36</span><br><span class="line">37</span><br><span class="line">38</span><br><span class="line">39</span><br><span class="line">40</span><br><span class="line">41</span><br><span class="line">42</span><br><span class="line">43</span><br><span class="line">44</span><br><span class="line">45</span><br><span class="line">46</span><br><span class="line">47</span><br><span class="line">48</span><br><span class="line">49</span><br><span class="line">50</span><br><span class="line">51</span><br><span class="line">52</span><br><span class="line">53</span><br><span class="line">54</span><br><span class="line">55</span><br><span class="line">56</span><br><span class="line">57</span><br><span class="line">58</span><br><span class="line">59</span><br><span class="line">60</span><br><span class="line">61</span><br><span class="line">62</span><br><span class="line">63</span><br><span class="line">64</span><br><span class="line">65</span><br><span class="line">66</span><br><span class="line">67</span><br><span class="line">68</span><br><span class="line">69</span><br><span class="line">70</span><br><span class="line">71</span><br><span class="line">72</span><br><span class="line">73</span><br><span class="line">74</span><br><span class="line">75</span><br><span class="line">76</span><br><span class="line">77</span><br><span class="line">78</span><br><span class="line">79</span><br><span class="line">80</span><br><span class="line">81</span><br><span class="line">82</span><br><span class="line">83</span><br><span class="line">84</span><br><span class="line">85</span><br><span class="line">86</span><br><span class="line">87</span><br><span class="line">88</span><br><span class="line">89</span><br><span class="line">90</span><br><span class="line">91</span><br><span class="line">92</span><br><span class="line">93</span><br><span class="line">94</span><br><span class="line">95</span><br><span class="line">96</span><br><span class="line">97</span><br><span class="line">98</span><br><span class="line">99</span><br><span class="line">100</span><br><span class="line">101</span><br><span class="line">102</span><br><span class="line">103</span><br><span class="line">104</span><br><span class="line">105</span><br><span class="line">106</span><br><span class="line">107</span><br><span class="line">108</span><br><span class="line">109</span><br><span class="line">110</span><br><span class="line">111</span><br><span class="line">112</span><br><span class="line">113</span><br><span class="line">114</span><br><span class="line">115</span><br><span class="line">116</span><br><span class="line">117</span><br><span class="line">118</span><br><span class="line">119</span><br><span class="line">120</span><br><span class="line">121</span><br><span class="line">122</span><br><span class="line">123</span><br><span class="line">124</span><br><span class="line">125</span><br><span class="line">126</span><br><span class="line">127</span><br><span class="line">128</span><br><span class="line">129</span><br><span class="line">130</span><br><span class="line">131</span><br><span class="line">132</span><br><span class="line">133</span><br><span class="line">134</span><br><span class="line">135</span><br><span class="line">136</span><br><span class="line">137</span><br><span class="line">138</span><br><span class="line">139</span><br><span class="line">140</span><br><span class="line">141</span><br><span class="line">142</span><br><span class="line">143</span><br><span class="line">144</span><br><span class="line">145</span><br><span class="line">146</span><br><span class="line">147</span><br><span class="line">148</span><br><span class="line">149</span><br><span class="line">150</span><br><span class="line">151</span><br><span class="line">152</span><br><span class="line">153</span><br><span class="line">154</span><br><span class="line">155</span><br><span class="line">156</span><br><span class="line">157</span><br><span class="line">158</span><br><span class="line">159</span><br><span class="line">160</span><br><span class="line">161</span><br><span class="line">162</span><br><span class="line">163</span><br><span class="line">164</span><br><span class="line">165</span><br><span class="line">166</span><br><span class="line">167</span><br><span class="line">168</span><br><span class="line">169</span><br><span class="line">170</span><br><span class="line">171</span><br><span class="line">172</span><br><span class="line">173</span><br><span class="line">174</span><br><span class="line">175</span><br><span class="line">176</span><br><span class="line">177</span><br><span class="line">178</span><br><span class="line">179</span><br><span class="line">180</span><br><span class="line">181</span><br><span class="line">182</span><br><span class="line">183</span><br><span class="line">184</span><br><span class="line">185</span><br><span class="line">186</span><br><span class="line">187</span><br><span class="line">188</span><br><span class="line">189</span><br><span class="line">190</span><br><span class="line">191</span><br><span class="line">192</span><br><span class="line">193</span><br><span class="line">194</span><br><span class="line">195</span><br><span class="line">196</span><br><span class="line">197</span><br><span class="line">198</span><br><span class="line">199</span><br><span class="line">200</span><br><span class="line">201</span><br><span class="line">202</span><br><span class="line">203</span><br><span class="line">204</span><br><span class="line">205</span><br><span class="line">206</span><br><span class="line">207</span><br><span class="line">208</span><br><span class="line">209</span><br><span class="line">210</span><br><span class="line">211</span><br></pre></td><td class="code"><pre><span class="line">import assert from 'node:assert/strict';</span><br><span class="line"></span><br><span class="line">export interface SearchHit {</span><br><span class="line">  docId: string;</span><br><span class="line">  coverage: number;</span><br><span class="line">  matchedIdf: number;</span><br><span class="line">}</span><br><span class="line"></span><br><span class="line">export interface WeightedRanking {</span><br><span class="line">  source: 'original' | 'standalone' | 'subquery' | 'keywords';</span><br><span class="line">  docIds: string[];</span><br><span class="line">}</span><br><span class="line"></span><br><span class="line">export interface GatedOptions {</span><br><span class="line">  topK: number;</span><br><span class="line">  k?: number;</span><br><span class="line">  originalWeight?: number;</span><br><span class="line">  derivedBudget?: number; // 所有改写派生查询共享的总权重上限，防止多条同质改写靠票数碾压原问题</span><br><span class="line">  skipMinCoverage?: number;</span><br><span class="line">  skipMinMatchedIdf?: number;</span><br><span class="line">}</span><br><span class="line"></span><br><span class="line">export interface RetrievalOutcome {</span><br><span class="line">  rewritten: boolean;</span><br><span class="line">  queriesUsed: string[];</span><br><span class="line">  results: Array&lt;{ docId: string; score: number }&gt;;</span><br><span class="line">}</span><br><span class="line"></span><br><span class="line">const MULTI_PART_RE = /[，,、；;].*(怎么|如何|哪些|什么|是否|吗)/;</span><br><span class="line"></span><br><span class="line">export function fuseWeightedRrf(</span><br><span class="line">  rankings: WeightedRanking[],</span><br><span class="line">  opts: { k?: number; originalWeight?: number; derivedBudget?: number; topK: number },</span><br><span class="line">): Array&lt;{ docId: string; score: number }&gt; {</span><br><span class="line">  const k = opts.k ?? 60;</span><br><span class="line">  const originalWeight = opts.originalWeight ?? 1.5;</span><br><span class="line">  const derivedCount = rankings.filter((r) =&gt; r.source !== 'original').length;</span><br><span class="line">  // 派生列表超过预算条数时按总量平摊权重，避免多条同质查询形成“五打一”</span><br><span class="line">  const derivedWeight =</span><br><span class="line">    derivedCount === 0</span><br><span class="line">      ? 0</span><br><span class="line">      : opts.derivedBudget !== undefined</span><br><span class="line">        ? Math.min(1, opts.derivedBudget / derivedCount)</span><br><span class="line">        : 1;</span><br><span class="line"></span><br><span class="line">  const scores = new Map&lt;string, number&gt;();</span><br><span class="line">  for (const ranking of rankings) {</span><br><span class="line">    const weight = ranking.source === 'original' ? originalWeight : derivedWeight;</span><br><span class="line">    ranking.docIds.forEach((docId, rank) =&gt; {</span><br><span class="line">      scores.set(docId, (scores.get(docId) ?? 0) + weight / (k + rank + 1));</span><br><span class="line">    });</span><br><span class="line">  }</span><br><span class="line"></span><br><span class="line">  return [...scores.entries()]</span><br><span class="line">    .map(([docId, score]) =&gt; ({ docId, score }))</span><br><span class="line">    .sort((a, b) =&gt; b.score - a.score || a.docId.localeCompare(b.docId))</span><br><span class="line">    .slice(0, opts.topK);</span><br><span class="line">}</span><br><span class="line"></span><br><span class="line">export async function gatedRewriteRetrieve(</span><br><span class="line">  question: string,</span><br><span class="line">  history: string[],</span><br><span class="line">  search: (query: string) =&gt; SearchHit[],</span><br><span class="line">  rewrite: (question: string, history: string[]) =&gt; Promise&lt;{</span><br><span class="line">    standalone?: string;</span><br><span class="line">    subQuestions: string[];</span><br><span class="line">    keywords: string[];</span><br><span class="line">    outOfDomain?: boolean;</span><br><span class="line">  }&gt;,</span><br><span class="line">  opts: GatedOptions,</span><br><span class="line">): Promise&lt;RetrievalOutcome&gt; {</span><br><span class="line">  const baseHits = search(question);</span><br><span class="line">  const top1 = baseHits[0];</span><br><span class="line"></span><br><span class="line">  const hasHistory = history.length &gt; 0;</span><br><span class="line">  const looksMultiPart = MULTI_PART_RE.test(question);</span><br><span class="line">  const highConfidence =</span><br><span class="line">    !hasHistory &amp;&amp;</span><br><span class="line">    !looksMultiPart &amp;&amp;</span><br><span class="line">    top1 !== undefined &amp;&amp;</span><br><span class="line">    top1.coverage &gt;= (opts.skipMinCoverage ?? 0.45) &amp;&amp;</span><br><span class="line">    top1.matchedIdf &gt;= (opts.skipMinMatchedIdf ?? 10);</span><br><span class="line"></span><br><span class="line">  // 1. 首轮高置信直接短路：省掉一次 LLM 改写，也不给扩词稀释排名的机会</span><br><span class="line">  if (highConfidence) {</span><br><span class="line">    return {</span><br><span class="line">      rewritten: false,</span><br><span class="line">      queriesUsed: [question],</span><br><span class="line">      results: fuseWeightedRrf(</span><br><span class="line">        [{ source: 'original', docIds: baseHits.map((h) =&gt; h.docId) }],</span><br><span class="line">        { k: opts.k, originalWeight: opts.originalWeight, topK: opts.topK },</span><br><span class="line">      ),</span><br><span class="line">    };</span><br><span class="line">  }</span><br><span class="line"></span><br><span class="line">  // 2. 低置信、多轮追问或复合多问句才触发改写</span><br><span class="line">  const analysis = await rewrite(question, history);</span><br><span class="line">  if (analysis.outOfDomain &amp;&amp; baseHits.length === 0) {</span><br><span class="line">    return { rewritten: true, queriesUsed: [question], results: [] };</span><br><span class="line">  }</span><br><span class="line"></span><br><span class="line">  const seen = new Set&lt;string&gt;([question.trim()]);</span><br><span class="line">  const rankings: WeightedRanking[] = [</span><br><span class="line">    { source: 'original', docIds: baseHits.map((h) =&gt; h.docId) },</span><br><span class="line">  ];</span><br><span class="line">  const queriesUsed = [question];</span><br><span class="line"></span><br><span class="line">  const pushDerived = (source: WeightedRanking['source'], q?: string) =&gt; {</span><br><span class="line">    const cleaned = q?.trim();</span><br><span class="line">    if (!cleaned || seen.has(cleaned)) return;</span><br><span class="line">    seen.add(cleaned);</span><br><span class="line">    queriesUsed.push(cleaned);</span><br><span class="line">    const hits = search(cleaned);</span><br><span class="line">    if (hits.length &gt; 0) rankings.push({ source, docIds: hits.map((h) =&gt; h.docId) });</span><br><span class="line">  };</span><br><span class="line"></span><br><span class="line">  pushDerived('standalone', analysis.standalone);</span><br><span class="line">  for (const sub of analysis.subQuestions.slice(0, 3)) pushDerived('subquery', sub);</span><br><span class="line">  if (analysis.keywords.length &gt; 0) pushDerived('keywords', analysis.keywords.join(' '));</span><br><span class="line"></span><br><span class="line">  return {</span><br><span class="line">    rewritten: true,</span><br><span class="line">    queriesUsed,</span><br><span class="line">    results: fuseWeightedRrf(rankings, {</span><br><span class="line">      k: opts.k,</span><br><span class="line">      originalWeight: opts.originalWeight,</span><br><span class="line">      derivedBudget: opts.derivedBudget,</span><br><span class="line">      topK: opts.topK,</span><br><span class="line">    }),</span><br><span class="line">  };</span><br><span class="line">}</span><br><span class="line"></span><br><span class="line">// --- 本地自测：覆盖高置信跳过、多路等权稀释对比、指代补全与库外短路 ---</span><br><span class="line">async function main() {</span><br><span class="line">  let llmRewriteCalls = 0;</span><br><span class="line"></span><br><span class="line">  // 场景 1：精确定义题，本地 BM25 已高置信命中第 1 名 -&gt; 跳过 LLM 改写</span><br><span class="line">  const exactRes = await gatedRewriteRetrieve(</span><br><span class="line">    '什么是挂牌交易？',</span><br><span class="line">    [],</span><br><span class="line">    () =&gt; [</span><br><span class="line">      { docId: 'def-listing', coverage: 1.0, matchedIdf: 10.2 },</span><br><span class="line">      { docId: 'rule-methods', coverage: 1.0, matchedIdf: 10.2 },</span><br><span class="line">    ],</span><br><span class="line">    async () =&gt; {</span><br><span class="line">      llmRewriteCalls += 1;</span><br><span class="line">      return { subQuestions: [], keywords: ['挂牌交易', '交易方式', '电力市场'] };</span><br><span class="line">    },</span><br><span class="line">    { topK: 6 },</span><br><span class="line">  );</span><br><span class="line">  assert.equal(exactRes.rewritten, false);</span><br><span class="line">  assert.equal(llmRewriteCalls, 0);</span><br><span class="line">  assert.equal(exactRes.results[0].docId, 'def-listing');</span><br><span class="line"></span><br><span class="line">  // 场景 2：复现“绿电的钱是怎么算的？”——5 条同质改写把周边条款全推上第 1</span><br><span class="line">  const greenRankings: WeightedRanking[] = [</span><br><span class="line">    { source: 'original', docIds: ['c39', 'c23', 'c41', 'gold-33', 'gold-77', 'c40'] },</span><br><span class="line">    { source: 'standalone', docIds: ['c22', 'c77', 'c23', 'c50', 'c41', 'c39', 'c40', 'gold-33'] },</span><br><span class="line">    { source: 'subquery', docIds: ['c22', 'c77', 'c23', 'c50', 'c41', 'c39', 'c40', 'gold-33'] },</span><br><span class="line">    { source: 'subquery', docIds: ['c22', 'c41', 'c50', 'c23', 'c39', 'c40', 'gold-33'] },</span><br><span class="line">    { source: 'subquery', docIds: ['c22', 'c77', 'c23', 'c50', 'c41', 'c39', 'c40'] },</span><br><span class="line">    { source: 'keywords', docIds: ['c22', 'c50', 'gold-33', 'c23', 'c41', 'c39', 'c40'] },</span><br><span class="line">  ];</span><br><span class="line">  const equalTop6 = fuseWeightedRrf(greenRankings, { originalWeight: 1, topK: 6 }).map((r) =&gt; r.docId);</span><br><span class="line">  assert.equal(equalTop6.includes('gold-33'), false);</span><br><span class="line"></span><br><span class="line">  const guardedTop6 = fuseWeightedRrf(greenRankings, {</span><br><span class="line">    originalWeight: 1.5,</span><br><span class="line">    derivedBudget: 2.0,</span><br><span class="line">    topK: 6,</span><br><span class="line">  }).map((r) =&gt; r.docId);</span><br><span class="line">  assert.equal(guardedTop6.includes('gold-33'), true);</span><br><span class="line"></span><br><span class="line">  // 场景 3：多轮指代追问（原问题 0 命中）-&gt; 放行改写，把目标条款救回第 1</span><br><span class="line">  const followupRes = await gatedRewriteRetrieve(</span><br><span class="line">    '它的费用怎么算？',</span><br><span class="line">    ['什么是爬坡服务？'],</span><br><span class="line">    (q) =&gt;</span><br><span class="line">      q.includes('爬坡服务')</span><br><span class="line">        ? [{ docId: 'gold-ramping-fee', coverage: 0.65, matchedIdf: 14.2 }]</span><br><span class="line">        : [],</span><br><span class="line">    async () =&gt; {</span><br><span class="line">      llmRewriteCalls += 1;</span><br><span class="line">      return {</span><br><span class="line">        standalone: '爬坡服务的费用怎么计算？',</span><br><span class="line">        subQuestions: [],</span><br><span class="line">        keywords: ['爬坡服务', '费用计算'],</span><br><span class="line">      };</span><br><span class="line">    },</span><br><span class="line">    { topK: 6, derivedBudget: 2.0 },</span><br><span class="line">  );</span><br><span class="line">  assert.equal(followupRes.rewritten, true);</span><br><span class="line">  assert.equal(llmRewriteCalls, 1);</span><br><span class="line">  assert.equal(followupRes.results[0].docId, 'gold-ramping-fee');</span><br><span class="line"></span><br><span class="line">  // 场景 4：库外问题原问 0 命中且改写判定域外 -&gt; 直接返回空数组</span><br><span class="line">  const oosRes = await gatedRewriteRetrieve(</span><br><span class="line">    '电动汽车充电桩的电价一度多少钱？',</span><br><span class="line">    [],</span><br><span class="line">    (q) =&gt; (q.includes('峰谷分时电价') ? [{ docId: 'unrelated-33', coverage: 0.24, matchedIdf: 19.1 }] : []),</span><br><span class="line">    async () =&gt; {</span><br><span class="line">      llmRewriteCalls += 1;</span><br><span class="line">      return { subQuestions: [], keywords: [], outOfDomain: true };</span><br><span class="line">    },</span><br><span class="line">    { topK: 6 },</span><br><span class="line">  );</span><br><span class="line">  assert.equal(oosRes.rewritten, true);</span><br><span class="line">  assert.deepEqual(oosRes.results, []);</span><br><span class="line">}</span><br><span class="line"></span><br><span class="line">main();</span><br></pre></td></tr></table></figure>
+<h2 id="数问工作台里真实踩过的三个坑"><a href="#数问工作台里真实踩过的三个坑" class="headerlink" title="数问工作台里真实踩过的三个坑"></a>数问工作台里真实踩过的三个坑</h2>
+<p>回到数问工作台的 89 题评测日志，下面这三类反噬在代码里都能找到对应现场。</p>
+<h3 id="坑一以为把原问题钉在第一位就安全结果等权-RRF-靠票数把正确答案挤出-TOP_K"><a href="#坑一以为把原问题钉在第一位就安全结果等权-RRF-靠票数把正确答案挤出-TOP_K" class="headerlink" title="坑一：以为把原问题钉在第一位就安全，结果等权 RRF 靠票数把正确答案挤出 TOP_K"></a>坑一：以为把原问题钉在第一位就安全，结果等权 RRF 靠票数把正确答案挤出 <code>TOP_K</code></h3>
+<p>我写 <code>retrievalQueries</code> 时觉得只要保留 <code>queries[0]</code>，改写最多算是补充召回。把 <code>paraphrase-06</code>（“绿电的钱是怎么算的？”）的每条查询单独跑一遍 BM25，当场打脸：原问题已经把标准条款《电力中长期市场基本规则》第三十三条排在第 4 名、第七十七条排在第 5 名。</p>
+<p>可改写模型一口气吐出 5 条派生查询——1 条 <code>standalone</code>、3 条 <code>subQuestions</code>、再加 1 串 <code>keywords</code>，五条里反复都在提“绿色电力交易”。结果总则性质的第二十六条（讲绿电定义而非计价结算）在这 5 条派生查询里全部排第 1，周边几条泛条款也靠五路同时露脸攒够了票数，等权 RRF 一加权，硬把第三十三条从第 4 名挤到了第 8 名。更糟的是，检索评测看的是 Top 10，但线上标准模式在 <a href="https://github.com/annoyc/deepseek-db-chat/blob/ce2d55eecbd4397e09b5504b768d75a82c2d1796/src/server/knowledge/pipeline.ts#L45" target="_blank" rel="noopener"><code>pipeline.ts</code></a> 里 <code>TOP_K.standard</code> 设的是 6。于是到了端到端回答评测（<a href="https://github.com/annoyc/deepseek-db-chat/blob/ce2d55eecbd4397e09b5504b768d75a82c2d1796/evals/knowledge/results/baseline-answer-deepseek-flash.md#L32" target="_blank" rel="noopener"><code>baseline-answer-deepseek-flash.md</code></a>），排第 8 的标准答案直接被裁在门外，要点覆盖变成了 0/1。</p>
+<p>精确题上也能看到同款稀释。<code>definition-07</code>（“什么是挂牌交易？”）和 <code>definition-10</code>（“爬坡服务是什么？”）用原问题跑 BM25 时覆盖率都是 1.00，定义条款稳坐第 1；改写顺手在 <code>keywords</code> 里塞了“交易方式”“电力市场”“辅助服务”，把总纲条款顶成了第 1，等权融合后两条名词解释双双掉到第 2。<code>lookup-19</code>（“现货市场中发电侧价格由什么构成？”）原问题以 <code>matchedIdf = 24.8</code> 排第 1，被 <code>keywords</code> 里新增的“节点电价”“发电报价”拖到第 10，融合后掉到第 3。</p>
+<p>我拿这 89 题已保存的改写结果做了组离线对照：单把原问题 RRF 权重从 1 提到 1.5、给派生查询加上总预算上限 3.0，Hit@1 就从 84.8% 升到 88.6%，MRR 从 0.897 升到 0.918，<code>definition-07</code> 和 <code>definition-10</code> 全部回到第 1，同时 Recall@10 仍稳在 98.1%。不过原问题权重也不是越大越好，拉到 2.5 时 Hit@1 反倒跌回 83.5%——对那些原问题撞上错词的口语题，原问权太重会把改写救回来的真答案又压下去。</p>
+<h3 id="坑二改写器给库外问题硬补领域大词把相关性门槛捅穿了"><a href="#坑二改写器给库外问题硬补领域大词把相关性门槛捅穿了" class="headerlink" title="坑二：改写器给库外问题硬补领域大词，把相关性门槛捅穿了"></a>坑二：改写器给库外问题硬补领域大词，把相关性门槛捅穿了</h3>
+<p>看库外题 <code>out_of_scope-04</code>：“电动汽车充电桩的电价一度多少钱？”</p>
+<p>在纯 BM25 基线下，这个问题在五份全国性电力市场基本规则里返回 0 条，进到 <a href="https://github.com/annoyc/deepseek-db-chat/blob/ce2d55eecbd4397e09b5504b768d75a82c2d1796/src/server/knowledge/pipeline.ts#L189-L193" target="_blank" rel="noopener"><code>pipeline.ts</code></a> 直接代码短路拒答，一次模型都不调。打开改写后，模型严格按提示词把口语往电力市场术语翻译，在 <code>keywords</code> 里补了个“峰谷分时电价”。碰巧《电力中长期市场基本规则》第三十三条里有一句“绿电环境价值不纳入峰谷分时电价机制”，这一个宽泛上位词瞬间捞回来 18 条切块（截断取 10 条），把库外空检索率从 90.0% 扯到了 80.0%。<code>out_of_scope-03</code>（“怎么申请家用光伏发电补贴？”）原本只误撞 2 条，补完“分布式光伏”“并网申请”后也膨胀到了 8 条。</p>
+<p>端到端评测里，靠严格模式的生成提示词兜底，这两道题最后还是拒答了（库外拒答率保住 100.0%）。但代价很实在：<code>out_of_scope-04</code> 白烧了 2 次模型调用和 3868 ms 延迟，而且回答里已经顺嘴开始扯“充电桩用电属于电力用户用电”，离硬编只差一步。给改写提示词补上域外退出出口——明确允许库外问题返回空 <code>keywords</code>、禁止用泛化上位词替换原问题里的核心实体——比事后让生成模型对着一堆噪音克制自己稳妥得多。</p>
+<h3 id="坑三不管三七二十一全量改写把一半-1-毫秒就能命中的题拖慢了-700-多毫秒"><a href="#坑三不管三七二十一全量改写把一半-1-毫秒就能命中的题拖慢了-700-多毫秒" class="headerlink" title="坑三：不管三七二十一全量改写，把一半 1 毫秒就能命中的题拖慢了 700 多毫秒"></a>坑三：不管三七二十一全量改写，把一半 1 毫秒就能命中的题拖慢了 700 多毫秒</h3>
+<p>把 <code>baseline-rewrite.json</code> 的耗时拉出来对比：本地 BM25 基线的中位耗时不到 1 ms（P90 为 1 ms）；开启改写后，检索阶段中位耗时飙到 718 ms、P90 到了 1099 ms（平均 773.8 ms），直接吃掉了端到端回答 P50（2866 ms）的四分之一。</p>
+<p>再对照基线分类成绩：<code>lookup</code>（27 题）和 <code>validity</code>（5 题）不改写就已经是 Hit@1 100.0%、Recall@10 100.0%，<code>definition</code>（14 题）不改写也是 Hit@5 100.0%。整套题库一半以上的问题，本地 1 ms 就已经打得很准，全量改写属于既花钱、又加延迟、还顺带制造了前面说的排名稀释。</p>
+<p>按 <code>arXiv:2609.05637</code> 的置信度门控思路，我在 89 题上试了条简单规则：无多轮历史、不是逗号拼接的复合多问句、且本地首轮 BM25 首条同时满足 <code>coverage &gt;= 0.45</code> 和 <code>matchedIdf &gt;= 10</code> 时直接跳过改写，其余才放行改写并用原问题权重 1.5 做融合。结果改写触发率降到了 62.9%（56/89；阈值放宽到 <code>0.4 / 8</code> 时只触发 55.1%），Hit@1 反而从 84.8% 提到 88.6%，MRR 升到 0.918，Hit@5 94.9% 和 Recall@10 98.1% 一点没掉。跟上个月调 BM25 门槛一样，这组数字是在同一份 89 题上跑出来的离线反事实测算，肯定带乐观偏差，真要上线落代码，还得留一批没参与调参的新题复验门控阈值。</p>
+<h2 id="小结"><a href="#小结" class="headerlink" title="小结"></a>小结</h2>
+<p>给 RAG 接上 LLM 问题改写和多路融合时，别把它当成“开了只有好处、保留原问就兜底”的免费增益：</p>
+<ul>
+<li>保留原问题挡不住等权 RRF 的票数稀释，原问题需要适度提权，派生子查询要限条数或共享权重预算，并尽量保持检索评测与线上回答的 <code>TOP_K</code> 口径一致。</li>
+<li>改写器必须有域外收敛边界，禁止往库外问题里硬塞高频上位术语，防止把好不容易建好的检索相关性门槛重新捅穿。</li>
+<li>优先先跑 1 毫秒的本地基线检索，把改写做成置信度门控的按需补救——多轮追问、复合多问句和首轮弱命中才触发，精确首轮直接短路，既省延迟也少掉精度。</li>
+</ul>
+<p>参考：</p>
+<ul>
+<li><a href="https://arxiv.org/abs/2603.13301" target="_blank" rel="noopener">Not All Queries Need Rewriting: When Prompt-Only LLM Refinement Helps and Hurts Dense Retrieval（arXiv:2603.13301, 2026-03）</a></li>
+<li><a href="https://arxiv.org/abs/2609.05637" target="_blank" rel="noopener">Better Together: Complementary Query Rewriting Under a Strong RAG Baseline（arXiv:2609.05637, 2026-09）</a></li>
+<li><a href="https://arxiv.org/abs/2402.03367" target="_blank" rel="noopener">RAG-Fusion: a New Take on Retrieval-Augmented Generation（arXiv:2402.03367, 2024）</a></li>
+<li><a href="https://arxiv.org/abs/2305.14283" target="_blank" rel="noopener">Query Rewriting for Retrieval-Augmented Large Language Models（arXiv:2305.14283, EMNLP 2023）</a></li>
+<li><a href="https://research.google/pubs/reciprocal-rank-fusion-outperforms-condorcet-and-individual-rank-learning-methods/" target="_blank" rel="noopener">Reciprocal Rank Fusion outperforms Condorcet and individual Rank Learning Methods（Cormack, Clarke, Büttcher, SIGIR 2009）</a></li>
+<li><a href="https://github.com/annoyc/deepseek-db-chat" target="_blank" rel="noopener">数问工作台 deepseek-db-chat</a></li>
+<li><a href="https://github.com/annoyc/deepseek-db-chat/blob/ce2d55eecbd4397e09b5504b768d75a82c2d1796/src/server/knowledge/query-analysis.ts#L12-L66" target="_blank" rel="noopener">src/server/knowledge/query-analysis.ts（问题改写、指代补全、术语扩展与原问题置顶）</a></li>
+<li><a href="https://github.com/annoyc/deepseek-db-chat/blob/ce2d55eecbd4397e09b5504b768d75a82c2d1796/src/server/knowledge/retriever.ts#L39-L107" target="_blank" rel="noopener">src/server/knowledge/retriever.ts（RRF k=60 融合与多路检索）</a></li>
+<li><a href="https://github.com/annoyc/deepseek-db-chat/blob/ce2d55eecbd4397e09b5504b768d75a82c2d1796/src/server/knowledge/pipeline.ts#L45-L193" target="_blank" rel="noopener">src/server/knowledge/pipeline.ts（TOP_K 分档、改写超时降级与无证据短路拒答）</a></li>
+<li><a href="https://github.com/annoyc/deepseek-db-chat/blob/ce2d55eecbd4397e09b5504b768d75a82c2d1796/evals/knowledge/results/baseline-rewrite.md#L1-L43" target="_blank" rel="noopener">evals/knowledge/results/baseline-rewrite.md（89 题 baseline 与 rewrite 分类别检索对比）</a></li>
+<li><a href="https://github.com/annoyc/deepseek-db-chat/blob/ce2d55eecbd4397e09b5504b768d75a82c2d1796/evals/knowledge/results/baseline-answer-deepseek-flash.md#L1-L39" target="_blank" rel="noopener">evals/knowledge/results/baseline-answer-deepseek-flash.md（89 题端到端回答与异常样例）</a></li>
+</ul>
+    </div>
+
+    <footer class="post-footer">
+        <div class="post-tags">
+          <a href="/agent/" rel="tag"># Agent</a>
+          <a href="/agent/" rel="tag"># RAG</a>
+          <a href="/agent/" rel="tag"># Query Rewriting</a>
+          <a href="/agent/" rel="tag"># 数问工作台</a>
+        </div>
+        <div class="post-nav">
+          <div class="post-nav-next post-nav-item">
+              <a href="/2026/12/14/durable-agent-deterministic-replay-and-step-boundaries/" rel="next" title="长任务 Agent 跑一半崩了别重头再来：持久执行、确定性重放与步骤边界">
+                <i class="fa fa-chevron-left"></i> 长任务 Agent 跑一半崩了别重头再来：持久执行、确定性重放与步骤边界
+              </a>
+          </div>
+          <span class="post-nav-divider"></span>
+          <div class="post-nav-prev post-nav-item">
+              
+          </div>
+        </div>
+    </footer>
+  </div>
+  
+  
+  
+  </article>
+
+
+
+    <div class="post-spread">
+      
+    </div>
+  </div>
+
+
+          </div>
+          
+
+
+          
+
+  
+
+
+
+        </div>
+        
+          
+  
+  <div class="sidebar-toggle">
+    <div class="sidebar-toggle-line-wrap">
+      <span class="sidebar-toggle-line sidebar-toggle-line-first"></span>
+      <span class="sidebar-toggle-line sidebar-toggle-line-middle"></span>
+      <span class="sidebar-toggle-line sidebar-toggle-line-last"></span>
+    </div>
+  </div>
+
+  <aside id="sidebar" class="sidebar">
+    
+    <div class="sidebar-inner">
+
+      
+
+      
+        <ul class="sidebar-nav motion-element">
+          <li class="sidebar-nav-toc sidebar-nav-active" data-target="post-toc-wrap">
+            文章目录
+          </li>
+          <li class="sidebar-nav-overview" data-target="site-overview-wrap">
+            站点概览
+          </li>
+        </ul>
+      
+
+      <section class="site-overview-wrap sidebar-panel">
+        <div class="site-overview">
+          <div class="site-author motion-element" itemprop="author" itemscope itemtype="http://schema.org/Person">
+            
+              <img class="site-author-image" itemprop="image"
+                src="https://cdn.jsdelivr.net/gh/yc2hang/cdn-assets/avatar/avatar.jpg"
+                alt="ycblue" />
+            
+              <p class="site-author-name" itemprop="name">ycblue</p>
+              <p class="site-description motion-element" itemprop="description">stay hungry, stay foolish</p>
+          </div>
+
+          <nav class="site-state motion-element">
+
+            
+              <div class="site-state-item site-state-posts">
+              
+                <a href="/archives/%7C%7Carchive">
+              
+                  <span class="site-state-item-count">30</span>
+                  <span class="site-state-item-name">日志</span>
+                </a>
+              </div>
+            
+
+            
+              
+              
+              <div class="site-state-item site-state-categories">
+                <a href="/categories/index.html">
+                  <span class="site-state-item-count">3</span>
+                  <span class="site-state-item-name">分类</span>
+                </a>
+              </div>
+            
+
+            
+              
+              
+              <div class="site-state-item site-state-tags">
+                <a href="/tags/index.html">
+                  <span class="site-state-item-count">14</span>
+                  <span class="site-state-item-name">标签</span>
+                </a>
+              </div>
+            
+
+          </nav>
+
+          
+
+          
+            <div class="links-of-author motion-element">
+                
+                  <span class="links-of-author-item">
+                    <a href="https://github.com/yc2hang" target="_blank" title="GitHub">
+                      
+                        <i class="fa fa-fw fa-github"></i>GitHub</a>
+                  </span>
+                
+                  <span class="links-of-author-item">
+                    <a href="mailto:yc2hangycz@gmail.com" target="_blank" title="E-Mail">
+                      
+                        <i class="fa fa-fw fa-envelope"></i>E-Mail</a>
+                  </span>
+                
+            </div>
+          
+
+          
+          
+
+          
+          
+
+          
+
+        </div>
+      </section>
+
+      
+      <!--noindex-->
+        <section class="post-toc-wrap motion-element sidebar-panel sidebar-panel-active">
+          <div class="post-toc">
+
+            
+              
+            
+
+            
+              <div class="post-toc-content"><ol class="nav"><li class="nav-item nav-level-2"><a class="nav-link" href="#数问工作台是怎么改写的以及为什么还会退化"><span class="nav-number">1.</span> <span class="nav-text">数问工作台是怎么改写的，以及为什么还会退化</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#最小可运行示例置信度门控与带预算的加权-RRF"><span class="nav-number">2.</span> <span class="nav-text">最小可运行示例：置信度门控与带预算的加权 RRF</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#数问工作台里真实踩过的三个坑"><span class="nav-number">3.</span> <span class="nav-text">数问工作台里真实踩过的三个坑</span></a><ol class="nav-child"><li class="nav-item nav-level-3"><a class="nav-link" href="#坑一以为把原问题钉在第一位就安全结果等权-RRF-靠票数把正确答案挤出-TOP_K"><span class="nav-number">3.1.</span> <span class="nav-text">坑一：以为把原问题钉在第一位就安全，结果等权 RRF 靠票数把正确答案挤出 TOP_K</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#坑二改写器给库外问题硬补领域大词把相关性门槛捅穿了"><span class="nav-number">3.2.</span> <span class="nav-text">坑二：改写器给库外问题硬补领域大词，把相关性门槛捅穿了</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#坑三不管三七二十一全量改写把一半-1-毫秒就能命中的题拖慢了-700-多毫秒"><span class="nav-number">3.3.</span> <span class="nav-text">坑三：不管三七二十一全量改写，把一半 1 毫秒就能命中的题拖慢了 700 多毫秒</span></a></li></ol></li><li class="nav-item nav-level-2"><a class="nav-link" href="#小结"><span class="nav-number">4.</span> <span class="nav-text">小结</span></a></li></ol></div>
+            
+
+          </div>
+        </section>
+      <!--/noindex-->
+      
+
+      
+
+    </div>
+  </aside>
+
+
+        
+      </div>
+    </main>
+
+    <footer id="footer" class="footer">
+      <div class="footer-inner">
+        <div class="copyright">&copy; <span itemprop="copyrightYear">2025</span>
+  <span class="with-love">
+    <i class="fa fa-heart"></i>
+  </span>
+  <span class="author" itemprop="copyrightHolder">ycblue</span>
+
+  
+</div>
+
+
+  <div class="powered-by">由 <a class="theme-link" target="_blank" href="https://hexo.io">Hexo</a> 强力驱动</div>
+
+
+
+  <span class="post-meta-divider">|</span>
+
+
+
+  <div class="theme-info">主题 &mdash; <a class="theme-link" target="_blank" href="https://github.com/iissnan/hexo-theme-next">NexT.Mist</a> v5.1.4</div>
+
+
+
+
+        
+
+
+
+
+
+
+
+        
+      </div>
+    </footer>
+
+    
+      <div class="back-to-top">
+        <i class="fa fa-arrow-up"></i>
+        
+      </div>
+    
+
+    
+
+  </div>
+
+  
+
+<script type="text/javascript">
+  if (Object.prototype.toString.call(window.Promise) !== '[object Function]') {
+    window.Promise = null;
+  }
+</script>
+
+
+
+
+
+
+
+
+
+  
+
+
+  
+
+
+
+
+
+
+
+
+
+
+
+  
+  
+    <script type="text/javascript" src="/lib/jquery/index.js?v=2.1.3"></script>
+  
+
+  
+  
+    <script type="text/javascript" src="/lib/fastclick/lib/fastclick.min.js?v=1.0.6"></script>
+  
+
+  
+  
+    <script type="text/javascript" src="/lib/jquery_lazyload/jquery.lazyload.js?v=1.9.7"></script>
+  
+
+  
+  
+    <script type="text/javascript" src="/lib/velocity/velocity.min.js?v=1.2.1"></script>
+  
+
+  
+  
+    <script type="text/javascript" src="/lib/velocity/velocity.ui.min.js?v=1.2.1"></script>
+  
+
+  
+  
+    <script type="text/javascript" src="/lib/fancybox/source/jquery.fancybox.pack.js?v=2.1.5"></script>
+  
+
+  
+  
+    <script type="text/javascript" src="/lib/canvas-nest/canvas-nest.min.js"></script>
+  
+
+
+  
+
+
+  <script type="text/javascript" src="/js/src/utils.js?v=5.1.4"></script>
+
+  <script type="text/javascript" src="/js/src/motion.js?v=5.1.4"></script>
+
+
+
+  
+  
+
+  
+  <script type="text/javascript" src="/js/src/scrollspy.js?v=5.1.4"></script>
+<script type="text/javascript" src="/js/src/post-details.js?v=5.1.4"></script>
+
+
+
+  
+
+
+  <script type="text/javascript" src="/js/src/bootstrap.js?v=5.1.4"></script>
+
+
+
+  
+
+
+  
+
+
+
+
+	
+
+
+
+
+
+  
+
+
+
+
+
+  
+
+
+
+
+
+
+
+
+
+
+
+
+  
+
+  <script type="text/javascript">
+    // Popup Window;
+    var isfetched = false;
+    var isXml = true;
+    // Search DB path;
+    var search_path = "search.xml";
+    if (search_path.length === 0) {
+      search_path = "search.xml";
+    } else if (/json$/i.test(search_path)) {
+      isXml = false;
+    }
+    var path = "/" + search_path;
+    // monitor main search box;
+
+    var onPopupClose = function (e) {
+      $('.popup').hide();
+      $('#local-search-input').val('');
+      $('.search-result-list').remove();
+      $('#no-result').remove();
+      $(".local-search-pop-overlay").remove();
+      $('body').css('overflow', '');
+    }
+
+    function proceedsearch() {
+      $("body")
+        .append('<div class="search-popup-overlay local-search-pop-overlay"></div>')
+        .css('overflow', 'hidden');
+      $('.search-popup-overlay').click(onPopupClose);
+      $('.popup').toggle();
+      var $localSearchInput = $('#local-search-input');
+      $localSearchInput.attr("autocapitalize", "none");
+      $localSearchInput.attr("autocorrect", "off");
+      $localSearchInput.focus();
+    }
+
+    // search function;
+    var searchFunc = function(path, search_id, content_id) {
+      'use strict';
+
+      // start loading animation
+      $("body")
+        .append('<div class="search-popup-overlay local-search-pop-overlay">' +
+          '<div id="search-loading-icon">' +
+          '<i class="fa fa-spinner fa-pulse fa-5x fa-fw"></i>' +
+          '</div>' +
+          '</div>')
+        .css('overflow', 'hidden');
+      $("#search-loading-icon").css('margin', '20% auto 0 auto').css('text-align', 'center');
+
+      $.ajax({
+        url: path,
+        dataType: isXml ? "xml" : "json",
+        async: true,
+        success: function(res) {
+          // get the contents from search data
+          isfetched = true;
+          $('.popup').detach().appendTo('.header-inner');
+          var datas = isXml ? $("entry", res).map(function() {
+            return {
+              title: $("title", this).text(),
+              content: $("content",this).text(),
+              url: $("url" , this).text()
+            };
+          }).get() : res;
+          var input = document.getElementById(search_id);
+          var resultContent = document.getElementById(content_id);
+          var inputEventFunction = function() {
+            var searchText = input.value.trim().toLowerCase();
+            var keywords = searchText.split(/[\s\-]+/);
+            if (keywords.length > 1) {
+              keywords.push(searchText);
+            }
+            var resultItems = [];
+            if (searchText.length > 0) {
+              // perform local searching
+              datas.forEach(function(data) {
+                var isMatch = false;
+                var hitCount = 0;
+                var searchTextCount = 0;
+                var title = data.title.trim();
+                var titleInLowerCase = title.toLowerCase();
+                var content = data.content.trim().replace(/<[^>]+>/g,"");
+                var contentInLowerCase = content.toLowerCase();
+                var articleUrl = decodeURIComponent(data.url);
+                var indexOfTitle = [];
+                var indexOfContent = [];
+                // only match articles with not empty titles
+                if(title != '') {
+                  keywords.forEach(function(keyword) {
+                    function getIndexByWord(word, text, caseSensitive) {
+                      var wordLen = word.length;
+                      if (wordLen === 0) {
+                        return [];
+                      }
+                      var startPosition = 0, position = [], index = [];
+                      if (!caseSensitive) {
+                        text = text.toLowerCase();
+                        word = word.toLowerCase();
+                      }
+                      while ((position = text.indexOf(word, startPosition)) > -1) {
+                        index.push({position: position, word: word});
+                        startPosition = position + wordLen;
+                      }
+                      return index;
+                    }
+
+                    indexOfTitle = indexOfTitle.concat(getIndexByWord(keyword, titleInLowerCase, false));
+                    indexOfContent = indexOfContent.concat(getIndexByWord(keyword, contentInLowerCase, false));
+                  });
+                  if (indexOfTitle.length > 0 || indexOfContent.length > 0) {
+                    isMatch = true;
+                    hitCount = indexOfTitle.length + indexOfContent.length;
+                  }
+                }
+
+                // show search results
+
+                if (isMatch) {
+                  // sort index by position of keyword
+
+                  [indexOfTitle, indexOfContent].forEach(function (index) {
+                    index.sort(function (itemLeft, itemRight) {
+                      if (itemRight.position !== itemLeft.position) {
+                        return itemRight.position - itemLeft.position;
+                      } else {
+                        return itemLeft.word.length - itemRight.word.length;
+                      }
+                    });
+                  });
+
+                  // merge hits into slices
+
+                  function mergeIntoSlice(text, start, end, index) {
+                    var item = index[index.length - 1];
+                    var position = item.position;
+                    var word = item.word;
+                    var hits = [];
+                    var searchTextCountInSlice = 0;
+                    while (position + word.length <= end && index.length != 0) {
+                      if (word === searchText) {
+                        searchTextCountInSlice++;
+                      }
+                      hits.push({position: position, length: word.length});
+                      var wordEnd = position + word.length;
+
+                      // move to next position of hit
+
+                      index.pop();
+                      while (index.length != 0) {
+                        item = index[index.length - 1];
+                        position = item.position;
+                        word = item.word;
+                        if (wordEnd > position) {
+                          index.pop();
+                        } else {
+                          break;
+                        }
+                      }
+                    }
+                    searchTextCount += searchTextCountInSlice;
+                    return {
+                      hits: hits,
+                      start: start,
+                      end: end,
+                      searchTextCount: searchTextCountInSlice
+                    };
+                  }
+
+                  var slicesOfTitle = [];
+                  if (indexOfTitle.length != 0) {
+                    slicesOfTitle.push(mergeIntoSlice(title, 0, title.length, indexOfTitle));
+                  }
+
+                  var slicesOfContent = [];
+                  while (indexOfContent.length != 0) {
+                    var item = indexOfContent[indexOfContent.length - 1];
+                    var position = item.position;
+                    var word = item.word;
+                    // cut out 100 characters
+                    var start = position - 20;
+                    var end = position + 80;
+                    if(start < 0){
+                      start = 0;
+                    }
+                    if (end < position + word.length) {
+                      end = position + word.length;
+                    }
+                    if(end > content.length){
+                      end = content.length;
+                    }
+                    slicesOfContent.push(mergeIntoSlice(content, start, end, indexOfContent));
+                  }
+
+                  // sort slices in content by search text's count and hits' count
+
+                  slicesOfContent.sort(function (sliceLeft, sliceRight) {
+                    if (sliceLeft.searchTextCount !== sliceRight.searchTextCount) {
+                      return sliceRight.searchTextCount - sliceLeft.searchTextCount;
+                    } else if (sliceLeft.hits.length !== sliceRight.hits.length) {
+                      return sliceRight.hits.length - sliceLeft.hits.length;
+                    } else {
+                      return sliceLeft.start - sliceRight.start;
+                    }
+                  });
+
+                  // select top N slices in content
+
+                  var upperBound = parseInt('1');
+                  if (upperBound >= 0) {
+                    slicesOfContent = slicesOfContent.slice(0, upperBound);
+                  }
+
+                  // highlight title and content
+
+                  function highlightKeyword(text, slice) {
+                    var result = '';
+                    var prevEnd = slice.start;
+                    slice.hits.forEach(function (hit) {
+                      result += text.substring(prevEnd, hit.position);
+                      var end = hit.position + hit.length;
+                      result += '<b class="search-keyword">' + text.substring(hit.position, end) + '</b>';
+                      prevEnd = end;
+                    });
+                    result += text.substring(prevEnd, slice.end);
+                    return result;
+                  }
+
+                  var resultItem = '';
+
+                  if (slicesOfTitle.length != 0) {
+                    resultItem += "<li><a href='" + articleUrl + "' class='search-result-title'>" + highlightKeyword(title, slicesOfTitle[0]) + "</a>";
+                  } else {
+                    resultItem += "<li><a href='" + articleUrl + "' class='search-result-title'>" + title + "</a>";
+                  }
+
+                  slicesOfContent.forEach(function (slice) {
+                    resultItem += "<a href='" + articleUrl + "'>" +
+                      "<p class=\"search-result\">" + highlightKeyword(content, slice) +
+                      "...</p>" + "</a>";
+                  });
+
+                  resultItem += "</li>";
+                  resultItems.push({
+                    item: resultItem,
+                    searchTextCount: searchTextCount,
+                    hitCount: hitCount,
+                    id: resultItems.length
+                  });
+                }
+              })
+            };
+            if (keywords.length === 1 && keywords[0] === "") {
+              resultContent.innerHTML = '<div id="no-result"><i class="fa fa-search fa-5x" /></div>'
+            } else if (resultItems.length === 0) {
+              resultContent.innerHTML = '<div id="no-result"><i class="fa fa-frown-o fa-5x" /></div>'
+            } else {
+              resultItems.sort(function (resultLeft, resultRight) {
+                if (resultLeft.searchTextCount !== resultRight.searchTextCount) {
+                  return resultRight.searchTextCount - resultLeft.searchTextCount;
+                } else if (resultLeft.hitCount !== resultRight.hitCount) {
+                  return resultRight.hitCount - resultLeft.hitCount;
+                } else {
+                  return resultRight.id - resultLeft.id;
+                }
+              });
+              var searchResultList = '<ul class=\"search-result-list\">';
+              resultItems.forEach(function (result) {
+                searchResultList += result.item;
+              })
+              searchResultList += "</ul>";
+              resultContent.innerHTML = searchResultList;
+            }
+          }
+
+          if ('auto' === 'auto') {
+            input.addEventListener('input', inputEventFunction);
+          } else {
+            $('.search-icon').click(inputEventFunction);
+            input.addEventListener('keypress', function (event) {
+              if (event.keyCode === 13) {
+                inputEventFunction();
+              }
+            });
+          }
+
+          // remove loading animation
+          $(".local-search-pop-overlay").remove();
+          $('body').css('overflow', '');
+
+          proceedsearch();
+        }
+      });
+    }
+
+    // handle and trigger popup window;
+    $('.popup-trigger').click(function(e) {
+      e.stopPropagation();
+      if (isfetched === false) {
+        searchFunc(path, 'local-search-input', 'local-search-result');
+      } else {
+        proceedsearch();
+      };
+    });
+
+    $('.popup-btn-close').click(onPopupClose);
+    $('.popup').click(function(e){
+      e.stopPropagation();
+    });
+    $(document).on('keyup', function (event) {
+      var shouldDismissSearchPopup = event.which === 27 &&
+        $('.search-popup').is(':visible');
+      if (shouldDismissSearchPopup) {
+        onPopupClose();
+      }
+    });
+  </script>
+
+
+
+
+
+  
+
+  
+
+  
+
+  
+  
+
+  
+
+  
+
+  
+
+</body>
+</html>
