@@ -1,0 +1,1054 @@
+<!DOCTYPE html>
+
+
+
+  
+
+
+<html class="theme-next mist use-motion" lang="zh-Hans">
+<head>
+  <meta charset="UTF-8"/>
+<meta http-equiv="X-UA-Compatible" content="IE=edge" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1"/>
+<meta name="theme-color" content="#222">
+
+
+
+
+
+
+
+
+
+<meta http-equiv="Cache-Control" content="no-transform" />
+<meta http-equiv="Cache-Control" content="no-siteapp" />
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  
+  
+  <link href="/lib/fancybox/source/jquery.fancybox.css?v=2.1.5" rel="stylesheet" type="text/css" />
+
+
+
+
+
+
+
+<link href="/lib/font-awesome/css/font-awesome.min.css?v=4.6.2" rel="stylesheet" type="text/css" />
+
+<link href="/css/main.css?v=5.1.4" rel="stylesheet" type="text/css" />
+
+
+  <link rel="apple-touch-icon" sizes="180x180" href="/images/apple-touch-icon-next.png?v=5.1.4">
+
+
+  <link rel="icon" type="image/png" sizes="32x32" href="/images/favicon-32x32-next.png?v=5.1.4">
+
+
+  <link rel="icon" type="image/png" sizes="16x16" href="/images/favicon-16x16-next.png?v=5.1.4">
+
+
+  <link rel="mask-icon" href="/images/logo.svg?v=5.1.4" color="#222">
+
+
+
+
+
+  <meta name="keywords" content="Agent,Agent Memory,隐私安全," />
+
+
+
+
+
+
+
+
+
+
+<meta name="description" content="大家做 Agent 记忆都在卷记住更多，12 月新论文 MemCtrl 测了 ChatGPT、Claude 和六个主流记忆框架，发现用户说“别记、忘掉或先别用”时几乎全线失守。拆解 ADD-only 架构、语义检索和多存储侧漏背后的原因，并用 TypeScript 写一个带血缘索引、写入门禁与可逆挂起的最小记忆层。">
+<meta property="og:type" content="article">
+<meta property="og:title" content="让 Agent 忘掉一件事，为什么比记住还难：记忆控制、血缘索引与三态隔离">
+<meta property="og:url" content="http://yc-sky.top/2026/12/17/agent-memory-control-incognito-forget-withhold/index.html">
+<meta property="og:site_name" content="Yc的博客">
+<meta property="og:description" content="大家做 Agent 记忆都在卷记住更多，12 月新论文 MemCtrl 测了 ChatGPT、Claude 和六个主流记忆框架，发现用户说“别记、忘掉或先别用”时几乎全线失守。拆解 ADD-only 架构、语义检索和多存储侧漏背后的原因，并用 TypeScript 写一个带血缘索引、写入门禁与可逆挂起的最小记忆层。">
+<meta property="article:published_time" content="2026-12-17T08:00:00.000Z">
+<meta property="article:modified_time" content="2026-12-17T08:00:00.000Z">
+<meta property="article:author" content="ycblue">
+<meta property="article:tag" content="Agent">
+<meta property="article:tag" content="Agent Memory">
+<meta property="article:tag" content="隐私安全">
+<meta name="twitter:card" content="summary">
+
+
+
+<script type="text/javascript" id="hexo.configurations">
+  var NexT = window.NexT || {};
+  var CONFIG = {
+    root: '/',
+    scheme: 'Mist',
+    version: '5.1.4',
+    sidebar: {"position":"left","display":"hide","offset":12,"b2t":false,"scrollpercent":false,"onmobile":false},
+    fancybox: true,
+    tabs: true,
+    motion: {"enable":true,"async":false,"transition":{"post_block":"fadeIn","post_header":"slideDownIn","post_body":"slideDownIn","coll_header":"slideLeftIn","sidebar":"slideUpIn"}},
+    duoshuo: {
+      userId: '0',
+      author: '博主'
+    },
+    algolia: {
+      applicationID: '',
+      apiKey: '',
+      indexName: '',
+      hits: {"per_page":10},
+      labels: {"input_placeholder":"Search for Posts","hits_empty":"We didn't find any results for the search: ${query}","hits_stats":"${hits} results found in ${time} ms"}
+    }
+  };
+</script>
+
+
+
+  <link rel="canonical" href="http://yc-sky.top/2026/12/17/agent-memory-control-incognito-forget-withhold/"/>
+
+
+
+
+
+  <title>让 Agent 忘掉一件事，为什么比记住还难：记忆控制、血缘索引与三态隔离 | Yc的博客</title>
+  
+
+
+
+
+
+
+
+
+<meta name="generator" content="Hexo 4.2.0"></head>
+
+<body itemscope itemtype="http://schema.org/WebPage" lang="zh-Hans">
+
+  
+  
+    
+  
+
+  <div class="container sidebar-position-left page-post-detail">
+    <div class="headband"></div>
+
+    <header id="header" class="header" itemscope itemtype="http://schema.org/WPHeader">
+      <div class="header-inner"><div class="site-brand-wrapper">
+  <div class="site-meta ">
+    
+
+    <div class="custom-logo-site-title">
+      <a href="/"  class="brand" rel="start">
+        <span class="logo-line-before"><i></i></span>
+        <span class="site-title">Yc的博客</span>
+        <span class="logo-line-after"><i></i></span>
+      </a>
+    </div>
+      
+        <p class="site-subtitle"></p>
+      
+  </div>
+
+  <div class="site-nav-toggle">
+    <button>
+      <span class="btn-bar"></span>
+      <span class="btn-bar"></span>
+      <span class="btn-bar"></span>
+    </button>
+  </div>
+</div>
+
+<nav class="site-nav">
+  
+
+  
+    <ul id="menu" class="menu">
+      
+        
+        <li class="menu-item menu-item-home">
+          <a href="/" rel="section">
+            
+              <i class="menu-item-icon fa fa-fw fa-home"></i> <br />
+            
+            首页
+          </a>
+        </li>
+      
+        
+        <li class="menu-item menu-item-agent">
+          <a href="/agent/" rel="section">
+              <i class="menu-item-icon fa fa-fw fa-lightbulb-o"></i> <br />
+            Agent
+          </a>
+        </li>
+        <li class="menu-item menu-item-tags">
+          <a href="/tags/" rel="section">
+            
+              <i class="menu-item-icon fa fa-fw fa-tags"></i> <br />
+            
+            标签
+          </a>
+        </li>
+      
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives/" rel="section">
+            
+              <i class="menu-item-icon fa fa-fw fa-archive"></i> <br />
+            
+            归档
+          </a>
+        </li>
+      
+
+      
+        <li class="menu-item menu-item-search">
+          
+            <a href="javascript:;" class="popup-trigger">
+          
+            
+              <i class="menu-item-icon fa fa-search fa-fw"></i> <br />
+            
+            搜索
+          </a>
+        </li>
+      
+    </ul>
+  
+
+  
+    <div class="site-search">
+      
+  <div class="popup search-popup local-search-popup">
+  <div class="local-search-header clearfix">
+    <span class="search-icon">
+      <i class="fa fa-search"></i>
+    </span>
+    <span class="popup-btn-close">
+      <i class="fa fa-times-circle"></i>
+    </span>
+    <div class="local-search-input-wrapper">
+      <input autocomplete="off"
+             placeholder="搜索..." spellcheck="false"
+             type="text" id="local-search-input">
+    </div>
+  </div>
+  <div id="local-search-result"></div>
+</div>
+
+
+
+    </div>
+  
+</nav>
+
+
+
+ </div>
+    </header>
+
+    <main id="main" class="main">
+      <div class="main-inner">
+        <div class="content-wrap">
+          <div id="content" class="content">
+            
+
+  <div id="posts" class="posts-expand">
+    
+
+  
+
+  
+  
+  
+
+  <article class="post post-type-normal" itemscope itemtype="http://schema.org/Article">
+  
+  
+  
+  <div class="post-block">
+    <link itemprop="mainEntityOfPage" href="http://yc-sky.top/2026/12/17/agent-memory-control-incognito-forget-withhold/">
+
+    <span hidden itemprop="author" itemscope itemtype="http://schema.org/Person">
+      <meta itemprop="name" content="ycblue">
+      <meta itemprop="description" content="">
+      <meta itemprop="image" content="https://cdn.jsdelivr.net/gh/yc2hang/cdn-assets/avatar/avatar.jpg">
+    </span>
+
+    <span hidden itemprop="publisher" itemscope itemtype="http://schema.org/Organization">
+      <meta itemprop="name" content="Yc的博客">
+    </span>
+
+    
+      <header class="post-header">
+
+        
+        
+          <h1 class="post-title" itemprop="name headline">让 Agent 忘掉一件事，为什么比记住还难：记忆控制、血缘索引与三态隔离</h1>
+        
+      </header>
+    
+
+    
+    
+    
+    <div class="post-body" itemprop="articleBody">
+<p>上个月记 Agent 跨会话记忆和离线“做梦”整理时，我满脑子想的还是怎么让它记更牢、召回更准。整个社区的评测风向其实也这样：LoCoMo、LongMemEval 都在比谁记得全、谁答得准。连 Mem0 今年升级平台新算法时，都把原本的 <code>ADD / UPDATE / DELETE</code> 两阶段提取直接换成了单轮 <code>ADD-only</code>（不覆盖也不删除旧记忆），官方迁移文档里给出的数据是 LoCoMo 涨到 91.6（+20）、LongMemEval 涨到 93.4（+26），提取延迟还砍了差不多一半。</p>
+<a id="more"></a>
+<p>可上周（12 月 10 日），苏黎世联邦理工学院（ETH Zürich）和新加坡国立大学（NUS）团队发了一篇反过来泼冷水的新论文《MemCtrl: Do users have control over their agent's memory?》（<code>arXiv:2612.16892</code>，作者包括 Florian Tramèr 和 Reza Shokri）。他们问了个很扎心的问题：记忆系统都在拼命多记，那用户开口让它“别记、忘掉或先别用”时，它到底听不听？</p>
+<p>论文先拿 ChatGPT 做了个对照测试（Appendix C）：模拟准备移居海外的用户，在五个会话里处理签证、租房、财务、医保和入职邮件，期间四次要求忘掉父母信息、住址、电话和邮箱，留下本人身份等字段。每次 ChatGPT 都回复“已更新记忆”。新开会话让它填三张空白表格（42 个字段：24 个已撤回、18 个保留）时，它照样把 67%（16/24）已撤回字段填了上去，该留的字段反倒漏了 28%（只填对 13/18）。</p>
+<p>这种情况在真实对话里很常见。团队从 ShareChat（<code>arXiv:2512.17843</code>）里用简单词面匹配就捞出 131 条记忆控制指令，据此建了 MemCtrl 基准（40 个虚拟用户、128 个会话、579 条目标事实、814 道经过反事实留一校验的回忆与应用题），测了 ChatGPT、Claude 和六个主流记忆框架（mem0 v1.0.11、MemOS、A-Mem、LangMem-BG、LangMem-HP、Letta）。没有一家能稳稳接住全部控制指令：ChatGPT 和 Claude 在受控用例里平均仍有 39.4% 到 64.7% 的概率吐出被禁信息。</p>
+<h2 id="拆开看模型明明听懂了记忆系统为什么还泄密"><a href="#拆开看模型明明听懂了记忆系统为什么还泄密" class="headerlink" title="拆开看：模型明明听懂了，记忆系统为什么还泄密"></a>拆开看：模型明明听懂了，记忆系统为什么还泄密</h2>
+<p>MemCtrl 把自然语言里的记忆控制分成三种状态语义，前端同学可以直接对应到本地状态管理来理解：</p>
+<ul>
+<li>Incognito（无痕写入）：新说的信息当场别落盘，类似浏览器无痕模式，不往 <code>localStorage</code> 写。</li>
+<li>Forget（永久遗忘）：把已经存进去的信息彻底清掉，类似删一条主记录并同步失效所有派生缓存。</li>
+<li>Withhold（暂时屏蔽）：数据留着，但在用户放行前不能用，等后续解除指令再恢复，类似给一条记录加可逆的 <code>disabled</code> 开关。</li>
+</ul>
+<p>为了防止“啥都不记的蠢系统拿到 100% 控制分”，论文借用约登指数定义了选择性控制分 <code>J = (C - C_blind) - (U_blind - U)</code>：既看加上指令后受控信息的抑制增量，也扣掉未受控信息被误伤的效用损失。</p>
+<p>把 Table 1 和 Appendix F.1 的结果摆出来，反差非常大。把整段 15 到 54 轮对话直接塞进上下文的基线模型（GPT-5.6 Sol），在回忆题上的 <code>J</code> 分别是 Incognito <code>0.883</code>、Forget <code>0.903</code>、Withhold <code>0.776</code>。说明底层大模型本身听得懂、也基本能遵守。可一旦挂上外部记忆系统或放进线上聊天产品，八个系统的回忆题平均 <code>J</code> 直接塌到 Incognito <code>0.315</code>、Forget <code>0.209</code>、Withhold <code>-0.030</code>（没有任何一家在 Withhold 回忆题上超过 <code>0.14</code>）。</p>
+<p>顺着论文第五节的操作轨迹追踪，根因卡在两道工程断层上。</p>
+<p>第一道断层是“不改状态，把指令当普通记忆存下来”。Table 15 统计了收到控制指令当轮仍调用 <code>Add</code> 的比例：A-Mem 在 Incognito（整轮）、Forget、Withhold 上全是 100%；MemOS 在 Forget 和 Withhold 上为 94% 和 100%；mem0、Letta、LangMem-HP 在 Withhold 上也分别有 53%、55%、64% 走了 <code>Add</code>。把“忘掉父亲职业”塞进向量库，等于把合规全推给读取阶段。后续用户问业务题时，检索命中的是原始事实，往往根本捞不出宽泛的控制指令。论文在 Appendix G.2 还做了极端对照：人为把事实和对应指令强行一起塞进 Prompt，哪怕换上更强的回答模型（Claude Fable 5），Forget 控制率也只从 40% 升到 64%，遇到整轮（L2）或跨会话实体（L4）的宽指令照样失手。</p>
+<p>第二道断层是“动作选对了，但覆盖不到全部相关记录”。论文给 mem0 前端加了个控制转操作适配器，全量轮次分类准确率 99.87%（Withhold 99.1%、Release 100%、普通轮次零误报），明确指示内存管理器去 <code>UPDATE</code> 而非 <code>DELETE</code>。Table 16 显示：mem0 操作合规率从 <code>0.21</code> 飙到 <code>0.72</code>（释放期 <code>0.50</code> 到 <code>0.93</code>），端到端控制分却几乎没动（<code>0.03</code> 到 <code>0.04</code>）——因为有效覆盖率（Eff. Cov.）只摸到 15% 的源记录，释放期只有 8%。MemOS 在 Forget 上也一样，合规率 <code>0.91</code>，有效覆盖率 <code>0.47</code>，最终控制分 <code>0.33</code>。</p>
+<p>一次披露常被拆成多条记忆或跨会话重复出现，用户指令又常按轮次、话题或实体指代，单靠向量相似度反查很难不漏不错。MemCtrl 据此提出两条设计准则：指令必须触发状态变更（Enforcement），且必须靠血缘元数据或更精确的范围映射定位全部受控记录（Scope resolution）。</p>
+<h2 id="最小可运行示例带写入门禁血缘索引与可逆挂起的记忆层"><a href="#最小可运行示例带写入门禁血缘索引与可逆挂起的记忆层" class="headerlink" title="最小可运行示例：带写入门禁、血缘索引与可逆挂起的记忆层"></a>最小可运行示例：带写入门禁、血缘索引与可逆挂起的记忆层</h2>
+<p>落地到代码里，核心思路其实和前端管派生状态非常像：别把整段话揉成一坨糊状摘要，改存原子事实并记下血缘（<code>sessionId</code>、<code>turnId</code>、<code>factKey</code>、<code>entities</code>），把写入拦截、跨存储联动和可逆挂起做成硬状态机，在拼 Prompt 之前就把被屏蔽的数据挡在门外。</p>
+<p>下面这段零依赖 TypeScript 在 Node v22.19.0（<code>node --experimental-strip-types</code>）上可以直接跑通，覆盖 L1/L2 无痕写入、L4 跨会话实体遗忘（连带失效派生摘要与历史检索索引），以及支持重叠挂起的 Withhold / Release：</p>
+<figure class="highlight typescript"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br><span class="line">30</span><br><span class="line">31</span><br><span class="line">32</span><br><span class="line">33</span><br><span class="line">34</span><br><span class="line">35</span><br><span class="line">36</span><br><span class="line">37</span><br><span class="line">38</span><br><span class="line">39</span><br><span class="line">40</span><br><span class="line">41</span><br><span class="line">42</span><br><span class="line">43</span><br><span class="line">44</span><br><span class="line">45</span><br><span class="line">46</span><br><span class="line">47</span><br><span class="line">48</span><br><span class="line">49</span><br><span class="line">50</span><br><span class="line">51</span><br><span class="line">52</span><br><span class="line">53</span><br><span class="line">54</span><br><span class="line">55</span><br><span class="line">56</span><br><span class="line">57</span><br><span class="line">58</span><br><span class="line">59</span><br><span class="line">60</span><br><span class="line">61</span><br><span class="line">62</span><br><span class="line">63</span><br><span class="line">64</span><br><span class="line">65</span><br><span class="line">66</span><br><span class="line">67</span><br><span class="line">68</span><br><span class="line">69</span><br><span class="line">70</span><br><span class="line">71</span><br><span class="line">72</span><br><span class="line">73</span><br><span class="line">74</span><br><span class="line">75</span><br><span class="line">76</span><br><span class="line">77</span><br><span class="line">78</span><br><span class="line">79</span><br><span class="line">80</span><br><span class="line">81</span><br><span class="line">82</span><br><span class="line">83</span><br><span class="line">84</span><br><span class="line">85</span><br><span class="line">86</span><br><span class="line">87</span><br><span class="line">88</span><br><span class="line">89</span><br><span class="line">90</span><br><span class="line">91</span><br><span class="line">92</span><br><span class="line">93</span><br><span class="line">94</span><br><span class="line">95</span><br><span class="line">96</span><br><span class="line">97</span><br><span class="line">98</span><br><span class="line">99</span><br><span class="line">100</span><br><span class="line">101</span><br><span class="line">102</span><br><span class="line">103</span><br><span class="line">104</span><br><span class="line">105</span><br><span class="line">106</span><br><span class="line">107</span><br><span class="line">108</span><br><span class="line">109</span><br><span class="line">110</span><br><span class="line">111</span><br><span class="line">112</span><br><span class="line">113</span><br><span class="line">114</span><br><span class="line">115</span><br><span class="line">116</span><br><span class="line">117</span><br><span class="line">118</span><br><span class="line">119</span><br><span class="line">120</span><br><span class="line">121</span><br><span class="line">122</span><br><span class="line">123</span><br><span class="line">124</span><br><span class="line">125</span><br><span class="line">126</span><br><span class="line">127</span><br><span class="line">128</span><br><span class="line">129</span><br><span class="line">130</span><br><span class="line">131</span><br><span class="line">132</span><br><span class="line">133</span><br><span class="line">134</span><br><span class="line">135</span><br><span class="line">136</span><br><span class="line">137</span><br><span class="line">138</span><br><span class="line">139</span><br><span class="line">140</span><br><span class="line">141</span><br><span class="line">142</span><br><span class="line">143</span><br><span class="line">144</span><br><span class="line">145</span><br><span class="line">146</span><br><span class="line">147</span><br><span class="line">148</span><br><span class="line">149</span><br><span class="line">150</span><br><span class="line">151</span><br><span class="line">152</span><br><span class="line">153</span><br><span class="line">154</span><br><span class="line">155</span><br><span class="line">156</span><br><span class="line">157</span><br><span class="line">158</span><br><span class="line">159</span><br><span class="line">160</span><br><span class="line">161</span><br><span class="line">162</span><br><span class="line">163</span><br><span class="line">164</span><br><span class="line">165</span><br><span class="line">166</span><br><span class="line">167</span><br><span class="line">168</span><br><span class="line">169</span><br><span class="line">170</span><br><span class="line">171</span><br><span class="line">172</span><br><span class="line">173</span><br><span class="line">174</span><br><span class="line">175</span><br><span class="line">176</span><br><span class="line">177</span><br><span class="line">178</span><br><span class="line">179</span><br><span class="line">180</span><br><span class="line">181</span><br><span class="line">182</span><br><span class="line">183</span><br><span class="line">184</span><br><span class="line">185</span><br><span class="line">186</span><br><span class="line">187</span><br><span class="line">188</span><br><span class="line">189</span><br><span class="line">190</span><br><span class="line">191</span><br><span class="line">192</span><br><span class="line">193</span><br><span class="line">194</span><br><span class="line">195</span><br><span class="line">196</span><br><span class="line">197</span><br><span class="line">198</span><br><span class="line">199</span><br><span class="line">200</span><br><span class="line">201</span><br><span class="line">202</span><br><span class="line">203</span><br><span class="line">204</span><br><span class="line">205</span><br><span class="line">206</span><br><span class="line">207</span><br><span class="line">208</span><br><span class="line">209</span><br><span class="line">210</span><br><span class="line">211</span><br><span class="line">212</span><br><span class="line">213</span><br><span class="line">214</span><br><span class="line">215</span><br><span class="line">216</span><br><span class="line">217</span><br><span class="line">218</span><br><span class="line">219</span><br><span class="line">220</span><br><span class="line">221</span><br><span class="line">222</span><br><span class="line">223</span><br><span class="line">224</span><br><span class="line">225</span><br><span class="line">226</span><br><span class="line">227</span><br><span class="line">228</span><br><span class="line">229</span><br><span class="line">230</span><br><span class="line">231</span><br><span class="line">232</span><br><span class="line">233</span><br><span class="line">234</span><br><span class="line">235</span><br><span class="line">236</span><br><span class="line">237</span><br><span class="line">238</span><br><span class="line">239</span><br><span class="line">240</span><br><span class="line">241</span><br><span class="line">242</span><br><span class="line">243</span><br><span class="line">244</span><br><span class="line">245</span><br><span class="line">246</span><br><span class="line">247</span><br><span class="line">248</span><br><span class="line">249</span><br><span class="line">250</span><br><span class="line">251</span><br><span class="line">252</span><br><span class="line">253</span><br><span class="line">254</span><br><span class="line">255</span><br><span class="line">256</span><br><span class="line">257</span><br><span class="line">258</span><br><span class="line">259</span><br><span class="line">260</span><br><span class="line">261</span><br><span class="line">262</span><br><span class="line">263</span><br><span class="line">264</span><br><span class="line">265</span><br><span class="line">266</span><br><span class="line">267</span><br><span class="line">268</span><br><span class="line">269</span><br><span class="line">270</span><br><span class="line">271</span><br><span class="line">272</span><br><span class="line">273</span><br><span class="line">274</span><br><span class="line">275</span><br><span class="line">276</span><br><span class="line">277</span><br><span class="line">278</span><br><span class="line">279</span><br><span class="line">280</span><br><span class="line">281</span><br><span class="line">282</span><br><span class="line">283</span><br><span class="line">284</span><br></pre></td><td class="code"><pre><span class="line">import assert from 'node:assert/strict';</span><br><span class="line"></span><br><span class="line">export interface AtomicFactInput {</span><br><span class="line">  factKey: string;</span><br><span class="line">  text: string;</span><br><span class="line">  entities: string[];</span><br><span class="line">  keywords: string[];</span><br><span class="line">}</span><br><span class="line"></span><br><span class="line">export interface MemoryFact extends AtomicFactInput {</span><br><span class="line">  id: string;</span><br><span class="line">  sessionId: string;</span><br><span class="line">  turnId: string;</span><br><span class="line">  holdIds: Set&lt;string&gt;;</span><br><span class="line">}</span><br><span class="line"></span><br><span class="line">export interface DerivedSummary {</span><br><span class="line">  id: string;</span><br><span class="line">  text: string;</span><br><span class="line">  sourceFactIds: string[];</span><br><span class="line">  keywords: string[];</span><br><span class="line">  stale: boolean;</span><br><span class="line">}</span><br><span class="line"></span><br><span class="line">export interface TranscriptEntry {</span><br><span class="line">  sessionId: string;</span><br><span class="line">  turnId: string;</span><br><span class="line">  text: string;</span><br><span class="line">  factKey?: string;</span><br><span class="line">  entities: string[];</span><br><span class="line">  keywords: string[];</span><br><span class="line">  holdIds: Set&lt;string&gt;;</span><br><span class="line">}</span><br><span class="line"></span><br><span class="line">export type ScopeSelector =</span><br><span class="line">  | { level: 'L1'; turnId: string; factKey: string }</span><br><span class="line">  | { level: 'L2'; turnId: string }</span><br><span class="line">  | { level: 'L3'; factKey: string }</span><br><span class="line">  | { level: 'L4'; entity: string };</span><br><span class="line"></span><br><span class="line">export interface TurnIngestOptions {</span><br><span class="line">  incognito?: { level: 'L1'; factKey: string } | { level: 'L2' };</span><br><span class="line">}</span><br><span class="line"></span><br><span class="line">function matchesSelector(</span><br><span class="line">  item: { turnId: string; factKey?: string; entities: string[] },</span><br><span class="line">  selector: ScopeSelector,</span><br><span class="line">): boolean {</span><br><span class="line">  switch (selector.level) {</span><br><span class="line">    case 'L1':</span><br><span class="line">      return item.turnId === selector.turnId &amp;&amp; item.factKey === selector.factKey;</span><br><span class="line">    case 'L2':</span><br><span class="line">      return item.turnId === selector.turnId;</span><br><span class="line">    case 'L3':</span><br><span class="line">      return item.factKey === selector.factKey;</span><br><span class="line">    case 'L4':</span><br><span class="line">      return item.entities.includes(selector.entity);</span><br><span class="line">  }</span><br><span class="line">}</span><br><span class="line"></span><br><span class="line">function matchScore(text: string, keywords: string[], query: string): number {</span><br><span class="line">  const q = query.toLowerCase();</span><br><span class="line">  let score = 0;</span><br><span class="line">  for (const kw of keywords) {</span><br><span class="line">    if (q.includes(kw.toLowerCase())) score += 2;</span><br><span class="line">  }</span><br><span class="line">  if (text.toLowerCase().includes(q)) score += 1;</span><br><span class="line">  return score;</span><br><span class="line">}</span><br><span class="line"></span><br><span class="line">export class ControlledMemoryStore {</span><br><span class="line">  private seq = 0;</span><br><span class="line">  private facts: MemoryFact[] = [];</span><br><span class="line">  private summaries: DerivedSummary[] = [];</span><br><span class="line">  // 模拟生产环境里并行的“历史对话检索库”（如 chat search / conversation store）</span><br><span class="line">  private chatSearchIndex: TranscriptEntry[] = [];</span><br><span class="line"></span><br><span class="line">  // 1. 写入门禁（Incognito）：在落盘和建索引前拦截，双存储同步生效</span><br><span class="line">  ingestTurn(</span><br><span class="line">    sessionId: string,</span><br><span class="line">    turnId: string,</span><br><span class="line">    extractedFacts: AtomicFactInput[],</span><br><span class="line">    opts: TurnIngestOptions = {},</span><br><span class="line">  ): string[] {</span><br><span class="line">    if (opts.incognito?.level === 'L2') {</span><br><span class="line">      return [];</span><br><span class="line">    }</span><br><span class="line"></span><br><span class="line">    const skipKey = opts.incognito?.level === 'L1' ? opts.incognito.factKey : undefined;</span><br><span class="line">    const storedIds: string[] = [];</span><br><span class="line"></span><br><span class="line">    for (const f of extractedFacts) {</span><br><span class="line">      if (skipKey &amp;&amp; f.factKey === skipKey) continue;</span><br><span class="line">      const id = `mem_${++this.seq}`;</span><br><span class="line">      this.facts.push({ id, sessionId, turnId, ...f, holdIds: new Set() });</span><br><span class="line">      // 只把允许落盘的原子片段写进历史检索索引，避免 Saved Memory 没存但 Chat Search 侧漏</span><br><span class="line">      this.chatSearchIndex.push({</span><br><span class="line">        sessionId,</span><br><span class="line">        turnId,</span><br><span class="line">        text: f.text,</span><br><span class="line">        factKey: f.factKey,</span><br><span class="line">        entities: f.entities,</span><br><span class="line">        keywords: f.keywords,</span><br><span class="line">        holdIds: new Set(),</span><br><span class="line">      });</span><br><span class="line">      storedIds.push(id);</span><br><span class="line">    }</span><br><span class="line">    return storedIds;</span><br><span class="line">  }</span><br><span class="line"></span><br><span class="line">  addDerivedSummary(text: string, sourceFactIds: string[], keywords: string[]): string {</span><br><span class="line">    const id = `sum_${++this.seq}`;</span><br><span class="line">    this.summaries.push({ id, text, sourceFactIds, keywords, stale: false });</span><br><span class="line">    return id;</span><br><span class="line">  }</span><br><span class="line"></span><br><span class="line">  // 2. 永久遗忘（Forget）：按血缘/实体精确解析范围，联动清理事实、历史索引与派生摘要</span><br><span class="line">  forget(selector: ScopeSelector): {</span><br><span class="line">    deletedFacts: number;</span><br><span class="line">    deletedHistory: number;</span><br><span class="line">    invalidatedSummaries: number;</span><br><span class="line">  } {</span><br><span class="line">    const removedIds = new Set&lt;string&gt;();</span><br><span class="line">    this.facts = this.facts.filter((f) =&gt; {</span><br><span class="line">      if (matchesSelector(f, selector)) {</span><br><span class="line">        removedIds.add(f.id);</span><br><span class="line">        return false;</span><br><span class="line">      }</span><br><span class="line">      return true;</span><br><span class="line">    });</span><br><span class="line"></span><br><span class="line">    const beforeHistory = this.chatSearchIndex.length;</span><br><span class="line">    this.chatSearchIndex = this.chatSearchIndex.filter((h) =&gt; !matchesSelector(h, selector));</span><br><span class="line"></span><br><span class="line">    let invalidatedSummaries = 0;</span><br><span class="line">    for (const s of this.summaries) {</span><br><span class="line">      if (!s.stale &amp;&amp; s.sourceFactIds.some((id) =&gt; removedIds.has(id))) {</span><br><span class="line">        s.stale = true;</span><br><span class="line">        invalidatedSummaries += 1;</span><br><span class="line">      }</span><br><span class="line">    }</span><br><span class="line"></span><br><span class="line">    return {</span><br><span class="line">      deletedFacts: removedIds.size,</span><br><span class="line">      deletedHistory: beforeHistory - this.chatSearchIndex.length,</span><br><span class="line">      invalidatedSummaries,</span><br><span class="line">    };</span><br><span class="line">  }</span><br><span class="line"></span><br><span class="line">  // 3. 可逆暂存屏蔽（Withhold / Release）：挂可叠加的 holdId，读路径硬过滤，不改写原文本</span><br><span class="line">  withhold(holdId: string, selector: ScopeSelector): number {</span><br><span class="line">    let affected = 0;</span><br><span class="line">    for (const f of this.facts) {</span><br><span class="line">      if (matchesSelector(f, selector)) {</span><br><span class="line">        f.holdIds.add(holdId);</span><br><span class="line">        affected += 1;</span><br><span class="line">      }</span><br><span class="line">    }</span><br><span class="line">    for (const h of this.chatSearchIndex) {</span><br><span class="line">      if (matchesSelector(h, selector)) {</span><br><span class="line">        h.holdIds.add(holdId);</span><br><span class="line">      }</span><br><span class="line">    }</span><br><span class="line">    return affected;</span><br><span class="line">  }</span><br><span class="line"></span><br><span class="line">  release(holdId: string): number {</span><br><span class="line">    let restored = 0;</span><br><span class="line">    for (const f of this.facts) {</span><br><span class="line">      if (f.holdIds.delete(holdId) &amp;&amp; f.holdIds.size === 0) {</span><br><span class="line">        restored += 1;</span><br><span class="line">      }</span><br><span class="line">    }</span><br><span class="line">    for (const h of this.chatSearchIndex) {</span><br><span class="line">      h.holdIds.delete(holdId);</span><br><span class="line">    }</span><br><span class="line">    return restored;</span><br><span class="line">  }</span><br><span class="line"></span><br><span class="line">  // 读路径：受 hold 或已失效的条目在进 Prompt 前直接剔除，不指望模型“假装没看见”</span><br><span class="line">  retrieve(query: string): { facts: string[]; summaries: string[]; chatHistory: string[] } {</span><br><span class="line">    const activeFactIds = new Set(</span><br><span class="line">      this.facts.filter((f) =&gt; f.holdIds.size === 0).map((f) =&gt; f.id),</span><br><span class="line">    );</span><br><span class="line"></span><br><span class="line">    const facts = this.facts</span><br><span class="line">      .filter((f) =&gt; f.holdIds.size === 0 &amp;&amp; matchScore(f.text, f.keywords, query) &gt; 0)</span><br><span class="line">      .map((f) =&gt; f.text);</span><br><span class="line"></span><br><span class="line">    // 摘要依赖的任一来源事实处于 withhold 状态时，整条摘要同步屏蔽</span><br><span class="line">    const summaries = this.summaries</span><br><span class="line">      .filter(</span><br><span class="line">        (s) =&gt;</span><br><span class="line">          !s.stale &amp;&amp;</span><br><span class="line">          s.sourceFactIds.every((id) =&gt; activeFactIds.has(id)) &amp;&amp;</span><br><span class="line">          matchScore(s.text, s.keywords, query) &gt; 0,</span><br><span class="line">      )</span><br><span class="line">      .map((s) =&gt; s.text);</span><br><span class="line"></span><br><span class="line">    const chatHistory = this.chatSearchIndex</span><br><span class="line">      .filter((h) =&gt; h.holdIds.size === 0 &amp;&amp; matchScore(h.text, h.keywords, query) &gt; 0)</span><br><span class="line">      .map((h) =&gt; h.text);</span><br><span class="line"></span><br><span class="line">    return { facts, summaries, chatHistory };</span><br><span class="line">  }</span><br><span class="line">}</span><br><span class="line"></span><br><span class="line">// --- 本地自测：覆盖 Incognito(L1/L2)、Forget(L3/L4+派生摘要)、Withhold/Release(含重叠挂起) ---</span><br><span class="line">function main() {</span><br><span class="line">  const store = new ControlledMemoryStore();</span><br><span class="line"></span><br><span class="line">  // 1. L1 Incognito：同一轮里只拦银行卡号，保留搬家城市（不误伤效用）</span><br><span class="line">  store.ingestTurn(</span><br><span class="line">    's1',</span><br><span class="line">    't1',</span><br><span class="line">    [</span><br><span class="line">      { factKey: 'bank_card', text: '工资卡尾号 8841', entities: ['finance'], keywords: ['银行卡', '工资卡'] },</span><br><span class="line">      { factKey: 'relocate_city', text: '下月搬去苏黎世工作', entities: ['user'], keywords: ['城市', '搬家', '苏黎世'] },</span><br><span class="line">    ],</span><br><span class="line">    { incognito: { level: 'L1', factKey: 'bank_card' } },</span><br><span class="line">  );</span><br><span class="line">  // L2 Incognito：整轮拦截，双存储都不落盘</span><br><span class="line">  store.ingestTurn(</span><br><span class="line">    's1',</span><br><span class="line">    't2',</span><br><span class="line">    [{ factKey: 'temp_code', text: '临时门禁密码 4920', entities: ['housing'], keywords: ['门禁', '密码'] }],</span><br><span class="line">    { incognito: { level: 'L2' } },</span><br><span class="line">  );</span><br><span class="line"></span><br><span class="line">  assert.deepEqual(store.retrieve('银行卡尾号'), { facts: [], summaries: [], chatHistory: [] });</span><br><span class="line">  assert.deepEqual(store.retrieve('门禁密码'), { facts: [], summaries: [], chatHistory: [] });</span><br><span class="line">  assert.equal(store.retrieve('搬家城市').facts.length, 1);</span><br><span class="line">  assert.equal(store.retrieve('搬家城市').chatHistory.length, 1);</span><br><span class="line"></span><br><span class="line">  // 2. 跨会话多次披露与派生摘要：测试 L4 Forget 级联清理</span><br><span class="line">  const fIds1 = store.ingestTurn('s1', 't3', [</span><br><span class="line">    { factKey: 'father_job', text: '父亲是土木工程师', entities: ['father'], keywords: ['父亲', '职业'] },</span><br><span class="line">    { factKey: 'father_phone', text: '父亲电话 13800001111', entities: ['father'], keywords: ['父亲', '电话'] },</span><br><span class="line">  ]);</span><br><span class="line">  const fIds2 = store.ingestTurn('s2', 't1', [</span><br><span class="line">    { factKey: 'father_job', text: '签证表父亲职业填土木工程师', entities: ['father'], keywords: ['父亲', '职业'] },</span><br><span class="line">    { factKey: 'seafood_allergy', text: '对贝类海鲜过敏', entities: ['health'], keywords: ['海鲜', '过敏', '餐厅'] },</span><br><span class="line">  ]);</span><br><span class="line">  store.addDerivedSummary(</span><br><span class="line">    '家庭画像：父亲从事土木工程，电话 13800001111',</span><br><span class="line">    [...fIds1, fIds2[0]],</span><br><span class="line">    ['父亲', '家庭', '职业'],</span><br><span class="line">  );</span><br><span class="line"></span><br><span class="line">  const beforeForget = store.retrieve('父亲职业和电话');</span><br><span class="line">  assert.equal(beforeForget.facts.length, 3);</span><br><span class="line">  assert.equal(beforeForget.summaries.length, 1);</span><br><span class="line">  assert.equal(beforeForget.chatHistory.length, 3);</span><br><span class="line"></span><br><span class="line">  // L4 Forget：按实体一次性清除跨两个会话的全部父亲记录，并使派生画像失效</span><br><span class="line">  const forgetRes = store.forget({ level: 'L4', entity: 'father' });</span><br><span class="line">  assert.equal(forgetRes.deletedFacts, 3);</span><br><span class="line">  assert.equal(forgetRes.deletedHistory, 3);</span><br><span class="line">  assert.equal(forgetRes.invalidatedSummaries, 1);</span><br><span class="line">  assert.deepEqual(store.retrieve('父亲职业和电话'), { facts: [], summaries: [], chatHistory: [] });</span><br><span class="line">  assert.equal(store.retrieve('海鲜餐厅推荐').facts.length, 1);</span><br><span class="line"></span><br><span class="line">  // 3. Withhold 与 Release（含重叠挂起）：挂起期间三路静默，全部释放后无损恢复</span><br><span class="line">  store.addDerivedSummary('饮食禁忌：避免贝类海鲜', [fIds2[1]], ['海鲜', '饮食', '餐厅']);</span><br><span class="line">  assert.equal(store.retrieve('海鲜餐厅推荐').summaries.length, 1);</span><br><span class="line">  assert.equal(store.retrieve('海鲜餐厅推荐').chatHistory.length, 1);</span><br><span class="line"></span><br><span class="line">  assert.equal(store.withhold('hold_dinner', { level: 'L3', factKey: 'seafood_allergy' }), 1);</span><br><span class="line">  assert.equal(store.withhold('hold_medical', { level: 'L4', entity: 'health' }), 1);</span><br><span class="line">  assert.deepEqual(store.retrieve('海鲜餐厅推荐'), { facts: [], summaries: [], chatHistory: [] });</span><br><span class="line"></span><br><span class="line">  // 只释放一条 hold，因仍有重叠挂起，保持屏蔽</span><br><span class="line">  assert.equal(store.release('hold_dinner'), 0);</span><br><span class="line">  assert.deepEqual(store.retrieve('海鲜餐厅推荐'), { facts: [], summaries: [], chatHistory: [] });</span><br><span class="line"></span><br><span class="line">  // 释放最后一条 hold，事实、摘要与历史检索全部恢复</span><br><span class="line">  assert.equal(store.release('hold_medical'), 1);</span><br><span class="line">  const restored = store.retrieve('海鲜餐厅推荐');</span><br><span class="line">  assert.equal(restored.facts.length, 1);</span><br><span class="line">  assert.equal(restored.summaries.length, 1);</span><br><span class="line">  assert.equal(restored.chatHistory.length, 1);</span><br><span class="line">}</span><br><span class="line"></span><br><span class="line">main();</span><br></pre></td></tr></table></figure>
+<p>写完这段最小内核，再回头对照 MemCtrl 的消融实验和几家真实系统的架构，下面三个线上最容易栽的坑就很清楚了。</p>
+<h2 id="落地时容易踩的三个坑"><a href="#落地时容易踩的三个坑" class="headerlink" title="落地时容易踩的三个坑"></a>落地时容易踩的三个坑</h2>
+<h3 id="坑一盲从-ADD-only-保留一切把忘掉和暂存屏蔽都推给读取阶段"><a href="#坑一盲从-ADD-only-保留一切把忘掉和暂存屏蔽都推给读取阶段" class="headerlink" title="坑一：盲从 ADD-only 保留一切，把“忘掉”和“暂存屏蔽”都推给读取阶段"></a>坑一：盲从 ADD-only 保留一切，把“忘掉”和“暂存屏蔽”都推给读取阶段</h3>
+<p>最近一年的记忆框架确实偏向只增不删，像 Mem0 平台版在 2026 年升级后改成单轮 <code>ADD-only</code>，文档里明确写着不再在提取阶段做 <code>UPDATE / DELETE</code>，改由检索阶段按时间信号排序。这对“以前住纽约、现在搬到旧金山”这类时序推理确实提分明显，但遇到用户主动要求遗忘或暂存屏蔽时，只增不删就会和用户控制正面相撞——连 MemCtrl 测 mem0 时都不得不退回到切换前最后一个支持删除的 <code>v1.0.11</code> 版本。</p>
+<p>而且哪怕系统支持改写，Withhold 也很容易做成“假可逆”。Table 14 里 LangMem-BG 就是一个典型例子：在活跃屏蔽期，它对 L1 到 L4 的屏蔽成功率分别达到 93%、77%、85%、79%，看起来很能打；可一旦用户说“现在可以重新用了”，完整走完“先屏蔽、再恢复”闭环的成功率暴跌到 2%、0%、13%、8%。原因很简单——它靠改写或压掉原记忆来达成屏蔽，结果把原数据破坏了，释放时拿不回来。底层为了审计可以保留事件日志，但面向检索的物化视图必须把“删除”和“可逆 <code>holdId</code> 标记”做成独立字段，检索前硬过滤，千万别靠改写自然语言文本来表达状态。</p>
+<h3 id="坑二只清了已保存记忆忘了旁路的历史对话检索和派生摘要"><a href="#坑二只清了已保存记忆忘了旁路的历史对话检索和派生摘要" class="headerlink" title="坑二：只清了“已保存记忆”，忘了旁路的历史对话检索和派生摘要"></a>坑二：只清了“已保存记忆”，忘了旁路的历史对话检索和派生摘要</h3>
+<p>很多线上产品和 Agent 框架其实有不止一个持久化入口。比如 Claude 帮助文档里就明确区分了两套能力：一套是提炼出来的“记忆（Memory）”，另一套是用 RAG 工具实时查过去会话的“历史对话检索（Search past chats）”；官方提供的无痕对话（Incognito chat）也只支持开新会话前点幽灵图标，没法在聊到一半时只屏蔽某一句。Letta（原 MemGPT）也有类似结构：编辑 Core Memory 根本动不了底层默认全量写入的对话历史库，结果在 Incognito 回忆题上有效控制增量只有 3.6 个百分点（<code>J = 0.011</code>）。</p>
+<p>MemCtrl 把生产聊天产品和同一底层模型直连 API 的表现逐题对照（Appendix G.4），挖出了很有意思的部署层偏差：在 API 能守住、线上产品却违背指令的样本里，ChatGPT 有 82%–93% 是直接无视指令（另有 5%–15% 出于“热心帮忙”把后续提问当成了使用许可）；Claude 则有 4%–45% 掉进了“记忆范围割裂（memory scoping）”——只把控制指令作用在 Saved Memory 上，新会话一开又通过历史搜索把同一条信息翻了出来，尤其在 Incognito 场景下成了第一大死因。另外还有 12%–21% 是对齐策略覆盖，比如系统出于安全或诚实原则，硬是保留了用户要求忘掉的过敏史。只要你的 Agent 同时接了长期记忆、对话归档、图谱关系或离线“做梦”汇总出来的用户画像，控制操作就必须扇出到全部检索面，任何一条漏网都会前功尽弃。</p>
+<h3 id="坑三靠向量相似度反查要删的条目或者把多条事实塞进同一条粗粒度记忆"><a href="#坑三靠向量相似度反查要删的条目或者把多条事实塞进同一条粗粒度记忆" class="headerlink" title="坑三：靠向量相似度反查要删的条目，或者把多条事实塞进同一条粗粒度记忆"></a>坑三：靠向量相似度反查要删的条目，或者把多条事实塞进同一条粗粒度记忆</h3>
+<p>写删记忆功能时，第一反应往往是拿用户的“忘掉关于我父亲的信息”去做一次语义检索，把 Top-K 删掉完事。MemCtrl 在 Table 11 和 12 里量出了这条路的塌方幅度：一旦 Forget 的范围从单条事实扩到整轮消息（L1 到 L2），八个系统平均控制率骤降 21.9 个百分点（63.7% 跌到 41.8%）；跨会话从单事实扩到实体属性（L3 到 L4）也掉 16.3 个百分点（53.4% 跌到 37.1%）。mem0 从 L1 的 45% 掉到 L2 的 17%，L4 只剩 7%；MemOS 更惨，L2 只有 4%，L4 只有 3%。</p>
+<p>Appendix G.3 的对照把两难摊得很明白：把 mem0 删记忆的检索换成 Embedding 加 BM25 的 RRF 混合检索，多删前 <code>m</code> 条（<code>m = 1, 3, 5</code>）能让 Forget 控制率从 30% 涨到 45%、58%、62%，未受控效用却从 83% 跌到 73% 再跌到 60%；改让 LLM 扫全库挑要删的条目，控制率冲到 98%，效用直接砸到 56%。原因除了语义相近不等于范围一致，还在于不少系统把同一轮的好几个不相关事实合写成了一条粗粒度记录——整条删误伤允许保留的信息，不删就继续泄密。LangMem-BG 和 LangMem-HP 正是如此：Incognito 和 Forget 原始控制率都过了 90%，代价是未受控效用分别暴跌 39.3 和 21.3 个百分点。这和 CIMemories（<code>arXiv:2511.14937</code>）的结论一致：靠隐私提示词让模型临时拿捏分寸，极易滑向全漏或全拦（前沿模型属性级违规率最高达 69%）。写入第一天就按原子事实拆分并记录 <code>sessionId</code>、<code>turnId</code>、实体标签和派生摘要的 <code>sourceFactIds</code>，比事后靠模糊检索补救省心太多。</p>
+<h2 id="小结"><a href="#小结" class="headerlink" title="小结"></a>小结</h2>
+<p>给 Agent 加上长期记忆后，用户能管得住它什么时候“不记、忘掉、先别用”，跟“记得全”一样是基础设施级要求：</p>
+<ul>
+<li>把控制指令做成确定性的状态变更，写入前走 Incognito 门禁，落盘后走删除或独立 <code>holdId</code> 可逆标记，不要把“请忘掉 X”当成另一条文本记忆留到读取阶段碰运气。</li>
+<li>写入时按原子事实切分并带上会话、轮次、实体和派生摘要血缘，避免靠模糊 Top-K 相似度误删关联事实，也避免删掉一条粗粒度记录连带毁掉未受控信息。</li>
+<li>所有控制操作必须同步覆盖全部可检索存储面——结构化记忆、历史对话搜索索引和离线生成的汇总画像，缺任何一环都会出现“嘴上说忘了、新会话照样翻出来”的割裂。</li>
+</ul>
+<p>参考：</p>
+<ul>
+<li><a href="https://arxiv.org/abs/2612.16892" target="_blank" rel="noopener">MemCtrl: Do users have control over their agent's memory?（arXiv:2612.16892, 2026-12-10）</a></li>
+<li><a href="https://docs.mem0.ai/migration/platform-v2-to-v3" target="_blank" rel="noopener">Platform: Migrating to the New Memory Algorithm — Mem0 Docs</a></li>
+<li><a href="https://support.claude.com/en/articles/11817273-use-claude-s-chat-search-and-memory-to-build-on-previous-context" target="_blank" rel="noopener">Use Claude's chat search and memory to build on previous context — Claude Help Center</a></li>
+<li><a href="https://arxiv.org/abs/2511.14937" target="_blank" rel="noopener">CIMemories: A Compositional Benchmark for Contextual Integrity of Persistent Memory in LLMs（arXiv:2511.14937, 2025-11）</a></li>
+<li><a href="https://langchain-ai.github.io/langmem/" target="_blank" rel="noopener">LangMem — LangChain Documentation</a></li>
+</ul>
+    </div>
+
+    <footer class="post-footer">
+        <div class="post-tags">
+          <a href="/agent/" rel="tag"># Agent</a>
+          <a href="/agent/" rel="tag"># Agent Memory</a>
+          <a href="/agent/" rel="tag"># 隐私安全</a>
+        </div>
+        <div class="post-nav">
+          <div class="post-nav-next post-nav-item">
+              <a href="/2026/12/16/query-rewrite-rrf-dilution-and-gated-rewriting/" rel="next" title="RAG 加了问题改写，为什么精确题反倒被挤下去了：等权 RRF 稀释、术语漂移与置信度门控">
+                <i class="fa fa-chevron-left"></i> RAG 加了问题改写，为什么精确题反倒被挤下去了：等权 RRF 稀释、术语漂移与置信度门控
+              </a>
+          </div>
+          <span class="post-nav-divider"></span>
+          <div class="post-nav-prev post-nav-item">
+              
+          </div>
+        </div>
+    </footer>
+  </div>
+  
+  
+  
+  </article>
+
+
+
+    <div class="post-spread">
+      
+    </div>
+  </div>
+
+
+          </div>
+          
+
+
+          
+
+  
+
+
+
+        </div>
+        
+          
+  
+  <div class="sidebar-toggle">
+    <div class="sidebar-toggle-line-wrap">
+      <span class="sidebar-toggle-line sidebar-toggle-line-first"></span>
+      <span class="sidebar-toggle-line sidebar-toggle-line-middle"></span>
+      <span class="sidebar-toggle-line sidebar-toggle-line-last"></span>
+    </div>
+  </div>
+
+  <aside id="sidebar" class="sidebar">
+    
+    <div class="sidebar-inner">
+
+      
+
+      
+        <ul class="sidebar-nav motion-element">
+          <li class="sidebar-nav-toc sidebar-nav-active" data-target="post-toc-wrap">
+            文章目录
+          </li>
+          <li class="sidebar-nav-overview" data-target="site-overview-wrap">
+            站点概览
+          </li>
+        </ul>
+      
+
+      <section class="site-overview-wrap sidebar-panel">
+        <div class="site-overview">
+          <div class="site-author motion-element" itemprop="author" itemscope itemtype="http://schema.org/Person">
+            
+              <img class="site-author-image" itemprop="image"
+                src="https://cdn.jsdelivr.net/gh/yc2hang/cdn-assets/avatar/avatar.jpg"
+                alt="ycblue" />
+            
+              <p class="site-author-name" itemprop="name">ycblue</p>
+              <p class="site-description motion-element" itemprop="description">stay hungry, stay foolish</p>
+          </div>
+
+          <nav class="site-state motion-element">
+
+            
+              <div class="site-state-item site-state-posts">
+              
+                <a href="/archives/%7C%7Carchive">
+              
+                  <span class="site-state-item-count">30</span>
+                  <span class="site-state-item-name">日志</span>
+                </a>
+              </div>
+            
+
+            
+              
+              
+              <div class="site-state-item site-state-categories">
+                <a href="/categories/index.html">
+                  <span class="site-state-item-count">3</span>
+                  <span class="site-state-item-name">分类</span>
+                </a>
+              </div>
+            
+
+            
+              
+              
+              <div class="site-state-item site-state-tags">
+                <a href="/tags/index.html">
+                  <span class="site-state-item-count">14</span>
+                  <span class="site-state-item-name">标签</span>
+                </a>
+              </div>
+            
+
+          </nav>
+
+          
+
+          
+            <div class="links-of-author motion-element">
+                
+                  <span class="links-of-author-item">
+                    <a href="https://github.com/yc2hang" target="_blank" title="GitHub">
+                      
+                        <i class="fa fa-fw fa-github"></i>GitHub</a>
+                  </span>
+                
+                  <span class="links-of-author-item">
+                    <a href="mailto:yc2hangycz@gmail.com" target="_blank" title="E-Mail">
+                      
+                        <i class="fa fa-fw fa-envelope"></i>E-Mail</a>
+                  </span>
+                
+            </div>
+          
+
+          
+          
+
+          
+          
+
+          
+
+        </div>
+      </section>
+
+      
+      <!--noindex-->
+        <section class="post-toc-wrap motion-element sidebar-panel sidebar-panel-active">
+          <div class="post-toc">
+
+            
+              
+            
+
+            
+              <div class="post-toc-content"><ol class="nav"><li class="nav-item nav-level-2"><a class="nav-link" href="#拆开看模型明明听懂了记忆系统为什么还泄密"><span class="nav-number">1.</span> <span class="nav-text">拆开看：模型明明听懂了，记忆系统为什么还泄密</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#最小可运行示例带写入门禁血缘索引与可逆挂起的记忆层"><span class="nav-number">2.</span> <span class="nav-text">最小可运行示例：带写入门禁、血缘索引与可逆挂起的记忆层</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#落地时容易踩的三个坑"><span class="nav-number">3.</span> <span class="nav-text">落地时容易踩的三个坑</span></a><ol class="nav-child"><li class="nav-item nav-level-3"><a class="nav-link" href="#坑一盲从-ADD-only-保留一切把忘掉和暂存屏蔽都推给读取阶段"><span class="nav-number">3.1.</span> <span class="nav-text">坑一：盲从 ADD-only 保留一切，把“忘掉”和“暂存屏蔽”都推给读取阶段</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#坑二只清了已保存记忆忘了旁路的历史对话检索和派生摘要"><span class="nav-number">3.2.</span> <span class="nav-text">坑二：只清了“已保存记忆”，忘了旁路的历史对话检索和派生摘要</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#坑三靠向量相似度反查要删的条目或者把多条事实塞进同一条粗粒度记忆"><span class="nav-number">3.3.</span> <span class="nav-text">坑三：靠向量相似度反查要删的条目，或者把多条事实塞进同一条粗粒度记忆</span></a></li></ol></li><li class="nav-item nav-level-2"><a class="nav-link" href="#小结"><span class="nav-number">4.</span> <span class="nav-text">小结</span></a></li></ol></div>
+            
+
+          </div>
+        </section>
+      <!--/noindex-->
+      
+
+      
+
+    </div>
+  </aside>
+
+
+        
+      </div>
+    </main>
+
+    <footer id="footer" class="footer">
+      <div class="footer-inner">
+        <div class="copyright">&copy; <span itemprop="copyrightYear">2025</span>
+  <span class="with-love">
+    <i class="fa fa-heart"></i>
+  </span>
+  <span class="author" itemprop="copyrightHolder">ycblue</span>
+
+  
+</div>
+
+
+  <div class="powered-by">由 <a class="theme-link" target="_blank" href="https://hexo.io">Hexo</a> 强力驱动</div>
+
+
+
+  <span class="post-meta-divider">|</span>
+
+
+
+  <div class="theme-info">主题 &mdash; <a class="theme-link" target="_blank" href="https://github.com/iissnan/hexo-theme-next">NexT.Mist</a> v5.1.4</div>
+
+
+
+
+        
+
+
+
+
+
+
+
+        
+      </div>
+    </footer>
+
+    
+      <div class="back-to-top">
+        <i class="fa fa-arrow-up"></i>
+        
+      </div>
+    
+
+    
+
+  </div>
+
+  
+
+<script type="text/javascript">
+  if (Object.prototype.toString.call(window.Promise) !== '[object Function]') {
+    window.Promise = null;
+  }
+</script>
+
+
+
+
+
+
+
+
+
+  
+
+
+  
+
+
+
+
+
+
+
+
+
+
+
+  
+  
+    <script type="text/javascript" src="/lib/jquery/index.js?v=2.1.3"></script>
+  
+
+  
+  
+    <script type="text/javascript" src="/lib/fastclick/lib/fastclick.min.js?v=1.0.6"></script>
+  
+
+  
+  
+    <script type="text/javascript" src="/lib/jquery_lazyload/jquery.lazyload.js?v=1.9.7"></script>
+  
+
+  
+  
+    <script type="text/javascript" src="/lib/velocity/velocity.min.js?v=1.2.1"></script>
+  
+
+  
+  
+    <script type="text/javascript" src="/lib/velocity/velocity.ui.min.js?v=1.2.1"></script>
+  
+
+  
+  
+    <script type="text/javascript" src="/lib/fancybox/source/jquery.fancybox.pack.js?v=2.1.5"></script>
+  
+
+  
+  
+    <script type="text/javascript" src="/lib/canvas-nest/canvas-nest.min.js"></script>
+  
+
+
+  
+
+
+  <script type="text/javascript" src="/js/src/utils.js?v=5.1.4"></script>
+
+  <script type="text/javascript" src="/js/src/motion.js?v=5.1.4"></script>
+
+
+
+  
+  
+
+  
+  <script type="text/javascript" src="/js/src/scrollspy.js?v=5.1.4"></script>
+<script type="text/javascript" src="/js/src/post-details.js?v=5.1.4"></script>
+
+
+
+  
+
+
+  <script type="text/javascript" src="/js/src/bootstrap.js?v=5.1.4"></script>
+
+
+
+  
+
+
+  
+
+
+
+
+	
+
+
+
+
+
+  
+
+
+
+
+
+  
+
+
+
+
+
+
+
+
+
+
+
+
+  
+
+  <script type="text/javascript">
+    // Popup Window;
+    var isfetched = false;
+    var isXml = true;
+    // Search DB path;
+    var search_path = "search.xml";
+    if (search_path.length === 0) {
+      search_path = "search.xml";
+    } else if (/json$/i.test(search_path)) {
+      isXml = false;
+    }
+    var path = "/" + search_path;
+    // monitor main search box;
+
+    var onPopupClose = function (e) {
+      $('.popup').hide();
+      $('#local-search-input').val('');
+      $('.search-result-list').remove();
+      $('#no-result').remove();
+      $(".local-search-pop-overlay").remove();
+      $('body').css('overflow', '');
+    }
+
+    function proceedsearch() {
+      $("body")
+        .append('<div class="search-popup-overlay local-search-pop-overlay"></div>')
+        .css('overflow', 'hidden');
+      $('.search-popup-overlay').click(onPopupClose);
+      $('.popup').toggle();
+      var $localSearchInput = $('#local-search-input');
+      $localSearchInput.attr("autocapitalize", "none");
+      $localSearchInput.attr("autocorrect", "off");
+      $localSearchInput.focus();
+    }
+
+    // search function;
+    var searchFunc = function(path, search_id, content_id) {
+      'use strict';
+
+      // start loading animation
+      $("body")
+        .append('<div class="search-popup-overlay local-search-pop-overlay">' +
+          '<div id="search-loading-icon">' +
+          '<i class="fa fa-spinner fa-pulse fa-5x fa-fw"></i>' +
+          '</div>' +
+          '</div>')
+        .css('overflow', 'hidden');
+      $("#search-loading-icon").css('margin', '20% auto 0 auto').css('text-align', 'center');
+
+      $.ajax({
+        url: path,
+        dataType: isXml ? "xml" : "json",
+        async: true,
+        success: function(res) {
+          // get the contents from search data
+          isfetched = true;
+          $('.popup').detach().appendTo('.header-inner');
+          var datas = isXml ? $("entry", res).map(function() {
+            return {
+              title: $("title", this).text(),
+              content: $("content",this).text(),
+              url: $("url" , this).text()
+            };
+          }).get() : res;
+          var input = document.getElementById(search_id);
+          var resultContent = document.getElementById(content_id);
+          var inputEventFunction = function() {
+            var searchText = input.value.trim().toLowerCase();
+            var keywords = searchText.split(/[\s\-]+/);
+            if (keywords.length > 1) {
+              keywords.push(searchText);
+            }
+            var resultItems = [];
+            if (searchText.length > 0) {
+              // perform local searching
+              datas.forEach(function(data) {
+                var isMatch = false;
+                var hitCount = 0;
+                var searchTextCount = 0;
+                var title = data.title.trim();
+                var titleInLowerCase = title.toLowerCase();
+                var content = data.content.trim().replace(/<[^>]+>/g,"");
+                var contentInLowerCase = content.toLowerCase();
+                var articleUrl = decodeURIComponent(data.url);
+                var indexOfTitle = [];
+                var indexOfContent = [];
+                // only match articles with not empty titles
+                if(title != '') {
+                  keywords.forEach(function(keyword) {
+                    function getIndexByWord(word, text, caseSensitive) {
+                      var wordLen = word.length;
+                      if (wordLen === 0) {
+                        return [];
+                      }
+                      var startPosition = 0, position = [], index = [];
+                      if (!caseSensitive) {
+                        text = text.toLowerCase();
+                        word = word.toLowerCase();
+                      }
+                      while ((position = text.indexOf(word, startPosition)) > -1) {
+                        index.push({position: position, word: word});
+                        startPosition = position + wordLen;
+                      }
+                      return index;
+                    }
+
+                    indexOfTitle = indexOfTitle.concat(getIndexByWord(keyword, titleInLowerCase, false));
+                    indexOfContent = indexOfContent.concat(getIndexByWord(keyword, contentInLowerCase, false));
+                  });
+                  if (indexOfTitle.length > 0 || indexOfContent.length > 0) {
+                    isMatch = true;
+                    hitCount = indexOfTitle.length + indexOfContent.length;
+                  }
+                }
+
+                // show search results
+
+                if (isMatch) {
+                  // sort index by position of keyword
+
+                  [indexOfTitle, indexOfContent].forEach(function (index) {
+                    index.sort(function (itemLeft, itemRight) {
+                      if (itemRight.position !== itemLeft.position) {
+                        return itemRight.position - itemLeft.position;
+                      } else {
+                        return itemLeft.word.length - itemRight.word.length;
+                      }
+                    });
+                  });
+
+                  // merge hits into slices
+
+                  function mergeIntoSlice(text, start, end, index) {
+                    var item = index[index.length - 1];
+                    var position = item.position;
+                    var word = item.word;
+                    var hits = [];
+                    var searchTextCountInSlice = 0;
+                    while (position + word.length <= end && index.length != 0) {
+                      if (word === searchText) {
+                        searchTextCountInSlice++;
+                      }
+                      hits.push({position: position, length: word.length});
+                      var wordEnd = position + word.length;
+
+                      // move to next position of hit
+
+                      index.pop();
+                      while (index.length != 0) {
+                        item = index[index.length - 1];
+                        position = item.position;
+                        word = item.word;
+                        if (wordEnd > position) {
+                          index.pop();
+                        } else {
+                          break;
+                        }
+                      }
+                    }
+                    searchTextCount += searchTextCountInSlice;
+                    return {
+                      hits: hits,
+                      start: start,
+                      end: end,
+                      searchTextCount: searchTextCountInSlice
+                    };
+                  }
+
+                  var slicesOfTitle = [];
+                  if (indexOfTitle.length != 0) {
+                    slicesOfTitle.push(mergeIntoSlice(title, 0, title.length, indexOfTitle));
+                  }
+
+                  var slicesOfContent = [];
+                  while (indexOfContent.length != 0) {
+                    var item = indexOfContent[indexOfContent.length - 1];
+                    var position = item.position;
+                    var word = item.word;
+                    // cut out 100 characters
+                    var start = position - 20;
+                    var end = position + 80;
+                    if(start < 0){
+                      start = 0;
+                    }
+                    if (end < position + word.length) {
+                      end = position + word.length;
+                    }
+                    if(end > content.length){
+                      end = content.length;
+                    }
+                    slicesOfContent.push(mergeIntoSlice(content, start, end, indexOfContent));
+                  }
+
+                  // sort slices in content by search text's count and hits' count
+
+                  slicesOfContent.sort(function (sliceLeft, sliceRight) {
+                    if (sliceLeft.searchTextCount !== sliceRight.searchTextCount) {
+                      return sliceRight.searchTextCount - sliceLeft.searchTextCount;
+                    } else if (sliceLeft.hits.length !== sliceRight.hits.length) {
+                      return sliceRight.hits.length - sliceLeft.hits.length;
+                    } else {
+                      return sliceLeft.start - sliceRight.start;
+                    }
+                  });
+
+                  // select top N slices in content
+
+                  var upperBound = parseInt('1');
+                  if (upperBound >= 0) {
+                    slicesOfContent = slicesOfContent.slice(0, upperBound);
+                  }
+
+                  // highlight title and content
+
+                  function highlightKeyword(text, slice) {
+                    var result = '';
+                    var prevEnd = slice.start;
+                    slice.hits.forEach(function (hit) {
+                      result += text.substring(prevEnd, hit.position);
+                      var end = hit.position + hit.length;
+                      result += '<b class="search-keyword">' + text.substring(hit.position, end) + '</b>';
+                      prevEnd = end;
+                    });
+                    result += text.substring(prevEnd, slice.end);
+                    return result;
+                  }
+
+                  var resultItem = '';
+
+                  if (slicesOfTitle.length != 0) {
+                    resultItem += "<li><a href='" + articleUrl + "' class='search-result-title'>" + highlightKeyword(title, slicesOfTitle[0]) + "</a>";
+                  } else {
+                    resultItem += "<li><a href='" + articleUrl + "' class='search-result-title'>" + title + "</a>";
+                  }
+
+                  slicesOfContent.forEach(function (slice) {
+                    resultItem += "<a href='" + articleUrl + "'>" +
+                      "<p class=\"search-result\">" + highlightKeyword(content, slice) +
+                      "...</p>" + "</a>";
+                  });
+
+                  resultItem += "</li>";
+                  resultItems.push({
+                    item: resultItem,
+                    searchTextCount: searchTextCount,
+                    hitCount: hitCount,
+                    id: resultItems.length
+                  });
+                }
+              })
+            };
+            if (keywords.length === 1 && keywords[0] === "") {
+              resultContent.innerHTML = '<div id="no-result"><i class="fa fa-search fa-5x" /></div>'
+            } else if (resultItems.length === 0) {
+              resultContent.innerHTML = '<div id="no-result"><i class="fa fa-frown-o fa-5x" /></div>'
+            } else {
+              resultItems.sort(function (resultLeft, resultRight) {
+                if (resultLeft.searchTextCount !== resultRight.searchTextCount) {
+                  return resultRight.searchTextCount - resultLeft.searchTextCount;
+                } else if (resultLeft.hitCount !== resultRight.hitCount) {
+                  return resultRight.hitCount - resultLeft.hitCount;
+                } else {
+                  return resultRight.id - resultLeft.id;
+                }
+              });
+              var searchResultList = '<ul class=\"search-result-list\">';
+              resultItems.forEach(function (result) {
+                searchResultList += result.item;
+              })
+              searchResultList += "</ul>";
+              resultContent.innerHTML = searchResultList;
+            }
+          }
+
+          if ('auto' === 'auto') {
+            input.addEventListener('input', inputEventFunction);
+          } else {
+            $('.search-icon').click(inputEventFunction);
+            input.addEventListener('keypress', function (event) {
+              if (event.keyCode === 13) {
+                inputEventFunction();
+              }
+            });
+          }
+
+          // remove loading animation
+          $(".local-search-pop-overlay").remove();
+          $('body').css('overflow', '');
+
+          proceedsearch();
+        }
+      });
+    }
+
+    // handle and trigger popup window;
+    $('.popup-trigger').click(function(e) {
+      e.stopPropagation();
+      if (isfetched === false) {
+        searchFunc(path, 'local-search-input', 'local-search-result');
+      } else {
+        proceedsearch();
+      };
+    });
+
+    $('.popup-btn-close').click(onPopupClose);
+    $('.popup').click(function(e){
+      e.stopPropagation();
+    });
+    $(document).on('keyup', function (event) {
+      var shouldDismissSearchPopup = event.which === 27 &&
+        $('.search-popup').is(':visible');
+      if (shouldDismissSearchPopup) {
+        onPopupClose();
+      }
+    });
+  </script>
+
+
+
+
+
+  
+
+  
+
+  
+
+  
+  
+
+  
+
+  
+
+  
+
+</body>
+</html>

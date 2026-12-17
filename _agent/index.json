@@ -1,5 +1,16 @@
 [
   {
+    "title": "让 Agent 忘掉一件事，为什么比记住还难：记忆控制、血缘索引与三态隔离",
+    "date": "2026-12-17",
+    "url": "/2026/12/17/agent-memory-control-incognito-forget-withhold/",
+    "tags": [
+      "Agent",
+      "Agent Memory",
+      "隐私安全"
+    ],
+    "file": "2026-12-17-agent-memory-control-incognito-forget-withhold.md"
+  },
+  {
     "title": "RAG 加了问题改写，为什么精确题反倒被挤下去了：等权 RRF 稀释、术语漂移与置信度门控",
     "date": "2026-12-16",
     "url": "/2026/12/16/query-rewrite-rrf-dilution-and-gated-rewriting/",
