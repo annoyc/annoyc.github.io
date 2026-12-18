@@ -1,5 +1,16 @@
 [
   {
+    "title": "给 Agent 配密钥，为什么换了 OIDC 短令牌照样会泄密：占位符代理与不可提取的能力绑定",
+    "date": "2026-12-18",
+    "url": "/2026/12/18/agent-credential-isolation-proxy-and-capability-bindings/",
+    "tags": [
+      "Agent",
+      "工具安全",
+      "架构设计"
+    ],
+    "file": "2026-12-18-agent-credential-isolation-proxy-and-capability-bindings.md"
+  },
+  {
     "title": "让 Agent 忘掉一件事，为什么比记住还难：记忆控制、血缘索引与三态隔离",
     "date": "2026-12-17",
     "url": "/2026/12/17/agent-memory-control-incognito-forget-withhold/",
