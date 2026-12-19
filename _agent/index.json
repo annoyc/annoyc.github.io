@@ -1,5 +1,16 @@
 [
   {
+    "title": "Agent 边流式输出边画交互 UI，为什么刚拖动的滑块总被下一帧冲掉：增量编译、状态保活与沙箱边界",
+    "date": "2026-12-19",
+    "url": "/2026/12/19/streaming-generative-ui-compiler-reconciler-sandbox/",
+    "tags": [
+      "Agent",
+      "Generative UI",
+      "架构设计"
+    ],
+    "file": "2026-12-19-streaming-generative-ui-compiler-reconciler-sandbox.md"
+  },
+  {
     "title": "给 Agent 配密钥，为什么换了 OIDC 短令牌照样会泄密：占位符代理与不可提取的能力绑定",
     "date": "2026-12-18",
     "url": "/2026/12/18/agent-credential-isolation-proxy-and-capability-bindings/",
