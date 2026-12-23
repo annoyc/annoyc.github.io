@@ -1,5 +1,17 @@
 [
   {
+    "title": "RAG 评测跑出 100% 忠实度，翻开 12 道异常题却全在失真：三态拒答、引用解耦与命题级核验",
+    "date": "2026-12-23",
+    "url": "/2026/12/23/rag-answer-eval-refusal-citations-faithfulness/",
+    "tags": [
+      "Agent",
+      "RAG",
+      "评测",
+      "数问工作台"
+    ],
+    "file": "2026-12-23-rag-answer-eval-refusal-citations-faithfulness.md"
+  },
+  {
     "title": "Agent 边流式输出边画交互 UI，为什么刚拖动的滑块总被下一帧冲掉：增量编译、状态保活与沙箱边界",
     "date": "2026-12-19",
     "url": "/2026/12/19/streaming-generative-ui-compiler-reconciler-sandbox/",

@@ -1,0 +1,1062 @@
+<!DOCTYPE html>
+
+
+
+  
+
+
+<html class="theme-next mist use-motion" lang="zh-Hans">
+<head>
+  <meta charset="UTF-8"/>
+<meta http-equiv="X-UA-Compatible" content="IE=edge" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1"/>
+<meta name="theme-color" content="#222">
+
+
+
+
+
+
+
+
+
+<meta http-equiv="Cache-Control" content="no-transform" />
+<meta http-equiv="Cache-Control" content="no-siteapp" />
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  
+  
+  <link href="/lib/fancybox/source/jquery.fancybox.css?v=2.1.5" rel="stylesheet" type="text/css" />
+
+
+
+
+
+
+
+<link href="/lib/font-awesome/css/font-awesome.min.css?v=4.6.2" rel="stylesheet" type="text/css" />
+
+<link href="/css/main.css?v=5.1.4" rel="stylesheet" type="text/css" />
+
+
+  <link rel="apple-touch-icon" sizes="180x180" href="/images/apple-touch-icon-next.png?v=5.1.4">
+
+
+  <link rel="icon" type="image/png" sizes="32x32" href="/images/favicon-32x32-next.png?v=5.1.4">
+
+
+  <link rel="icon" type="image/png" sizes="16x16" href="/images/favicon-16x16-next.png?v=5.1.4">
+
+
+  <link rel="mask-icon" href="/images/logo.svg?v=5.1.4" color="#222">
+
+
+
+
+
+  <meta name="keywords" content="Agent,RAG,评测,数问工作台," />
+
+
+
+
+
+
+
+
+
+
+<meta name="description" content="给数问工作台跑完 89 题知识库端到端评测，汇总表看着很纠结：LLM-as-a-Judge 忠实度 100.0%，可库内回答率 92.4%、要点覆盖 88.6%、引用准确率只有 42.3%。把 12 道异常样例和评分代码逐行拆开，发现几乎全是评分器口径失真。结合 ALCE、RAGAS 与 Anthropic 评测实践，拆解三态拒答、格式与语义解耦和命题级归因核验。">
+<meta property="og:type" content="article">
+<meta property="og:title" content="RAG 评测跑出 100% 忠实度，翻开 12 道异常题却全在失真：三态拒答、引用解耦与命题级核验">
+<meta property="og:url" content="http://yc-sky.top/2026/12/23/rag-answer-eval-refusal-citations-faithfulness/index.html">
+<meta property="og:site_name" content="Yc的博客">
+<meta property="og:description" content="给数问工作台跑完 89 题知识库端到端评测，汇总表看着很纠结：LLM-as-a-Judge 忠实度 100.0%，可库内回答率 92.4%、要点覆盖 88.6%、引用准确率只有 42.3%。把 12 道异常样例和评分代码逐行拆开，发现几乎全是评分器口径失真。结合 ALCE、RAGAS 与 Anthropic 评测实践，拆解三态拒答、格式与语义解耦和命题级归因核验。">
+<meta property="article:published_time" content="2026-12-23T08:00:00.000Z">
+<meta property="article:modified_time" content="2026-12-23T08:00:00.000Z">
+<meta property="article:author" content="ycblue">
+<meta property="article:tag" content="Agent">
+<meta property="article:tag" content="RAG">
+<meta property="article:tag" content="评测">
+<meta property="article:tag" content="数问工作台">
+<meta name="twitter:card" content="summary">
+
+
+
+<script type="text/javascript" id="hexo.configurations">
+  var NexT = window.NexT || {};
+  var CONFIG = {
+    root: '/',
+    scheme: 'Mist',
+    version: '5.1.4',
+    sidebar: {"position":"left","display":"hide","offset":12,"b2t":false,"scrollpercent":false,"onmobile":false},
+    fancybox: true,
+    tabs: true,
+    motion: {"enable":true,"async":false,"transition":{"post_block":"fadeIn","post_header":"slideDownIn","post_body":"slideDownIn","coll_header":"slideLeftIn","sidebar":"slideUpIn"}},
+    duoshuo: {
+      userId: '0',
+      author: '博主'
+    },
+    algolia: {
+      applicationID: '',
+      apiKey: '',
+      indexName: '',
+      hits: {"per_page":10},
+      labels: {"input_placeholder":"Search for Posts","hits_empty":"We didn't find any results for the search: ${query}","hits_stats":"${hits} results found in ${time} ms"}
+    }
+  };
+</script>
+
+
+
+  <link rel="canonical" href="http://yc-sky.top/2026/12/23/rag-answer-eval-refusal-citations-faithfulness/"/>
+
+
+
+
+
+  <title>RAG 评测跑出 100% 忠实度，翻开 12 道异常题却全在失真：三态拒答、引用解耦与命题级核验 | Yc的博客</title>
+  
+
+
+
+
+
+
+
+
+<meta name="generator" content="Hexo 4.2.0"></head>
+
+<body itemscope itemtype="http://schema.org/WebPage" lang="zh-Hans">
+
+  
+  
+    
+  
+
+  <div class="container sidebar-position-left page-post-detail">
+    <div class="headband"></div>
+
+    <header id="header" class="header" itemscope itemtype="http://schema.org/WPHeader">
+      <div class="header-inner"><div class="site-brand-wrapper">
+  <div class="site-meta ">
+    
+
+    <div class="custom-logo-site-title">
+      <a href="/"  class="brand" rel="start">
+        <span class="logo-line-before"><i></i></span>
+        <span class="site-title">Yc的博客</span>
+        <span class="logo-line-after"><i></i></span>
+      </a>
+    </div>
+      
+        <p class="site-subtitle"></p>
+      
+  </div>
+
+  <div class="site-nav-toggle">
+    <button>
+      <span class="btn-bar"></span>
+      <span class="btn-bar"></span>
+      <span class="btn-bar"></span>
+    </button>
+  </div>
+</div>
+
+<nav class="site-nav">
+  
+
+  
+    <ul id="menu" class="menu">
+      
+        
+        <li class="menu-item menu-item-home">
+          <a href="/" rel="section">
+            
+              <i class="menu-item-icon fa fa-fw fa-home"></i> <br />
+            
+            首页
+          </a>
+        </li>
+      
+        
+        <li class="menu-item menu-item-agent">
+          <a href="/agent/" rel="section">
+              <i class="menu-item-icon fa fa-fw fa-lightbulb-o"></i> <br />
+            Agent
+          </a>
+        </li>
+        <li class="menu-item menu-item-tags">
+          <a href="/tags/" rel="section">
+            
+              <i class="menu-item-icon fa fa-fw fa-tags"></i> <br />
+            
+            标签
+          </a>
+        </li>
+      
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives/" rel="section">
+            
+              <i class="menu-item-icon fa fa-fw fa-archive"></i> <br />
+            
+            归档
+          </a>
+        </li>
+      
+
+      
+        <li class="menu-item menu-item-search">
+          
+            <a href="javascript:;" class="popup-trigger">
+          
+            
+              <i class="menu-item-icon fa fa-search fa-fw"></i> <br />
+            
+            搜索
+          </a>
+        </li>
+      
+    </ul>
+  
+
+  
+    <div class="site-search">
+      
+  <div class="popup search-popup local-search-popup">
+  <div class="local-search-header clearfix">
+    <span class="search-icon">
+      <i class="fa fa-search"></i>
+    </span>
+    <span class="popup-btn-close">
+      <i class="fa fa-times-circle"></i>
+    </span>
+    <div class="local-search-input-wrapper">
+      <input autocomplete="off"
+             placeholder="搜索..." spellcheck="false"
+             type="text" id="local-search-input">
+    </div>
+  </div>
+  <div id="local-search-result"></div>
+</div>
+
+
+
+    </div>
+  
+</nav>
+
+
+
+ </div>
+    </header>
+
+    <main id="main" class="main">
+      <div class="main-inner">
+        <div class="content-wrap">
+          <div id="content" class="content">
+            
+
+  <div id="posts" class="posts-expand">
+    
+
+  
+
+  
+  
+  
+
+  <article class="post post-type-normal" itemscope itemtype="http://schema.org/Article">
+  
+  
+  
+  <div class="post-block">
+    <link itemprop="mainEntityOfPage" href="http://yc-sky.top/2026/12/23/rag-answer-eval-refusal-citations-faithfulness/">
+
+    <span hidden itemprop="author" itemscope itemtype="http://schema.org/Person">
+      <meta itemprop="name" content="ycblue">
+      <meta itemprop="description" content="">
+      <meta itemprop="image" content="https://cdn.jsdelivr.net/gh/yc2hang/cdn-assets/avatar/avatar.jpg">
+    </span>
+
+    <span hidden itemprop="publisher" itemscope itemtype="http://schema.org/Organization">
+      <meta itemprop="name" content="Yc的博客">
+    </span>
+
+    
+      <header class="post-header">
+
+        
+        
+          <h1 class="post-title" itemprop="name headline">RAG 评测跑出 100% 忠实度，翻开 12 道异常题却全在失真：三态拒答、引用解耦与命题级核验</h1>
+        
+      </header>
+    
+
+    
+    
+    
+    <div class="post-body" itemprop="articleBody">
+<p>上周把数问工作台的知识库问题改写拆完之后，我顺手翻开了仓库里另一份刚合入不久的评测报告——<a href="https://github.com/annoyc/deepseek-db-chat/blob/ce2d55eecbd4397e09b5504b768d75a82c2d1796/evals/knowledge/results/baseline-answer-deepseek-flash.md#L1-L39" target="_blank" rel="noopener"><code>baseline-answer-deepseek-flash.md</code></a>。它跑的是 89 道电力市场规则问答（79 道库内、10 道库外），固定在 <code>2026-10-15</code> 测标准模式下的端到端回答和 LLM-as-a-Judge 忠实度。</p>
+<a id="more"></a>
+<p>第一眼扫过汇总表，这组数字看得我有点犯迷糊：库外拒答率 <code>100.0%</code>、73 道题的忠实度通过率 <code>100.0%</code>（均分 <code>1.000</code>），看起来模型老实得过分；可往下看，库内回答率只有 <code>92.4%</code>（报了 6 道“库内误拒答”），引用有效率 <code>91.8%</code>，要点覆盖率降到 <code>88.6%</code>，引用准确率只有 <code>42.3%</code>。</p>
+<p>按照直觉，我差点顺手去调检索参数、重写回答 Prompt。幸好停下来先点开了对应的明细日志 <a href="https://github.com/annoyc/deepseek-db-chat/blob/ce2d55eecbd4397e09b5504b768d75a82c2d1796/evals/knowledge/results/baseline-answer-deepseek-flash.json" target="_blank" rel="noopener"><code>baseline-answer-deepseek-flash.json</code></a>，把报告末尾列出来的 12 道“需关注样例”一道道读了一遍。读完挺意外的：模型真正答偏的题没几道，反倒是我自己写的评分脚本，在拒答判定、引用口径和忠实度裁判三个环节同时把信号扭曲了。</p>
+<p>做前端写单测时，大家习惯把断言写死成布尔值 <code>true / false</code>，非黑即白。搬到 RAG 端到端评测里，这种二值思维特别容易制造假警报和假满分。</p>
+<h2 id="扒开-12-道异常题三处评分失真是怎么来的"><a href="#扒开-12-道异常题三处评分失真是怎么来的" class="headerlink" title="扒开 12 道异常题：三处评分失真是怎么来的"></a>扒开 12 道异常题：三处评分失真是怎么来的</h2>
+<p>这 12 道异常题拆开看非常整齐，正好分成互不重叠的两半（6 题 + 6 题），分别暴露了一处硬伤，再加上全表 <code>100.0%</code> 忠实度和 <code>42.3%</code> 引用准确率背后的第三处盲区。</p>
+<p>第一处失真，是用一条子串正则一刀切判定拒答，把“答完顺手交代边界”算成了误拒答，还把最该审的边界题踢出了忠实度评审。</p>
+<p>在 <a href="https://github.com/annoyc/deepseek-db-chat/blob/ce2d55eecbd4397e09b5504b768d75a82c2d1796/evals/knowledge/answer.ts#L35-L43" target="_blank" rel="noopener"><code>evals/knowledge/answer.ts</code></a> 里，我当初图省事写了这么两行：</p>
+<figure class="highlight typescript"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line">const REFUSAL = /知识库中未找到/</span><br><span class="line">refused: outcome.text.trim() === NO_EVIDENCE_ANSWER || REFUSAL.test(outcome.text)</span><br></pre></td></tr></table></figure>
+<p>偏偏 <a href="https://github.com/annoyc/deepseek-db-chat/blob/ce2d55eecbd4397e09b5504b768d75a82c2d1796/src/server/knowledge/prompt.ts#L23-L27" target="_blank" rel="noopener"><code>src/server/knowledge/prompt.ts</code></a> 里的 <code>scopeInstruction</code> 明确交代模型：资料不足以回答时，要写明“知识库中未找到依据”并指出缺少哪方面的规则。模型很听话，于是 6 道被判“库内误拒答”的题（<code>lookup-19</code>、<code>paraphrase-04</code>、<code>paraphrase-06</code>、<code>paraphrase-13</code>、<code>multi-07</code>、<code>multi-10</code>）里，实际上没有一道触发过零召回兜底 <code>NO_EVIDENCE_ANSWER</code>——每道都检索出了 6 条片段，写了 367 到 735 字、带 4 到 5 处有效引用的正经回答。</p>
+<p>最典型的 <code>lookup-19</code>（“现货市场中发电侧价格由什么构成？”），第一句就准确答出“由电能量价格、辅助服务费用等构成[3]”并命中了唯一标准条款第三十三条，只是末尾严谨地补了一句“知识库中未找到关于发电侧价格中辅助服务费用具体分摊标准的规则”，整题就被打成 <code>refused: true</code>。<code>paraphrase-04</code> 同样完整答出了限价机制并命中 2 条标准片段，只在最后说明“缺少各省具体限价数值”。<code>multi-07</code> 和 <code>multi-10</code> 是两问合题，答对了一半、诚实告知另一半缺失。更麻烦的是 <a href="https://github.com/annoyc/deepseek-db-chat/blob/ce2d55eecbd4397e09b5504b768d75a82c2d1796/evals/knowledge/runner.ts#L259-L263" target="_blank" rel="noopener"><code>evals/knowledge/runner.ts</code></a> 里写着 <code>if (judgeModel &amp;&amp; !outcome.error &amp;&amp; !score.refused &amp;&amp; outcome.citations.length &gt; 0)</code>，导致这 6 道全被跳出了忠实度评审——尤其是 <code>paraphrase-06</code> 和 <code>paraphrase-13</code> 这两道检索没命中标准条款、模型硬靠 5 条周边条款作答的高风险题，恰恰最容易过度推论，结果压根没审。</p>
+<p>第二处失真，是把 UI 角标格式校验和语义要点覆盖绑死了。</p>
+<p>剩下 6 道异常题（<code>lookup-02</code>、<code>paraphrase-05</code>、<code>paraphrase-11</code>、<code>paraphrase-14</code>、<code>paraphrase-18</code>、<code>multi-01</code>）在报表里全显示 <code>引用有效率不通过</code> 且 <code>要点覆盖 0/1</code>（<code>multi-01</code> 是 <code>0/2</code>）。可翻开原文，这 6 题居然全都答对了，忠实度全是 <code>1.0</code>，而且每一题都在正文里写出了准确的文件名和标准条款号——比如 <code>lookup-02</code> 写明了“《电力中长期市场基本规则》（发改能源规〔2025〕1656号）第六十条规定……月度交易 2 个工作日”以及第六十二条；<code>multi-01</code> 同时写出了第五十八条、第五十九条和第六条。</p>
+<p>它们唯一的问题，是遵守了 <a href="https://github.com/annoyc/deepseek-db-chat/blob/ce2d55eecbd4397e09b5504b768d75a82c2d1796/src/server/knowledge/prompt.ts#L9-L10" target="_blank" rel="noopener"><code>src/server/knowledge/prompt.ts</code></a> 里的规则 2（写明文件名和条款），却漏掉了规则 1 要求的 <code>[1]</code> 方括号角标。而 <a href="https://github.com/annoyc/deepseek-db-chat/blob/ce2d55eecbd4397e09b5504b768d75a82c2d1796/src/server/knowledge/citations.ts#L8-L20" target="_blank" rel="noopener"><code>src/server/knowledge/citations.ts</code></a> 只认 <code>[1]</code> 或 <code>【1】</code>，返回 <code>cited: []</code>；<code>answer.ts</code> 又只拿 <code>citations.filter(c =&gt; c.cited)</code> 去算 <code>goldGroupsCited</code>，于是 6 道全对的回答直接吃了双倍零分，把 79 题的真实内容要点覆盖率从 <code>96.2%</code>（76/79）硬生生拖成了 <code>88.6%</code>（70/79）。前端需要 <code>[1]</code> 渲染可点击角标没错，但“格式漂移”和“要点漏答”本来是两类完全不同的缺陷，混成一个指标只会让人修错方向。</p>
+<p>第三处失真，落在 <code>100.0%</code> 满分忠实度和 <code>42.3%</code> 引用准确率这一对反差上。</p>
+<p>先看 <code>100.0%</code>（73/73，均分 <code>1.000</code>）。<a href="https://github.com/annoyc/deepseek-db-chat/blob/ce2d55eecbd4397e09b5504b768d75a82c2d1796/evals/knowledge/judge.ts#L59-L61" target="_blank" rel="noopener"><code>evals/knowledge/judge.ts</code></a> 有一个做对了的细节：它复用了和回答阶段完全一致的 <code>formatCitationBlock</code>（带文号、章节路径和有效期标签），避免了把合法有效期声明误判成幻觉。但它留了三个让分数迅速饱和的口子：一是在 <a href="https://github.com/annoyc/deepseek-db-chat/blob/ce2d55eecbd4397e09b5504b768d75a82c2d1796/evals/knowledge/runner.ts#L305-L307" target="_blank" rel="noopener"><code>runner.ts</code></a> 里，开启 <code>--judge</code> 不传异构模型时，默认拿生成模型审自己（这份基线就是 <code>deepseek/default</code> 审 <code>deepseek/default</code>，我在 <a href="https://github.com/annoyc/deepseek-db-chat/blob/ce2d55eecbd4397e09b5504b768d75a82c2d1796/evals/knowledge/README.md#L91" target="_blank" rel="noopener"><code>evals/knowledge/README.md</code></a> 里也专门注了一句偏乐观）；二是整篇回答连同全部 6 条片段一次性塞给裁判打粗粒度三档分（<code>0 / 0.5 / 1</code>），不拆原子命题，也不核查具体某个 <code>[k]</code> 指向的片段是否真能推出前一句话；三是前面提过的，6 道边界题直接跳过没审。</p>
+<p>学术界和一线工程团队早就反复踩过这几脚。Panickssery 等人在 <code>arXiv:2404.13076</code> 里证实，主流模型无需微调就能一定程度识别自己生成的文本，且自我识别能力与自我偏好偏差（self-preference bias）呈线性相关；Wataoka 等人在 <code>arXiv:2410.21819</code> 进一步发现，模型会对自己更熟悉（困惑度更低）的输出系统性打出高于人类评审的分数。针对整篇粗打分的失明，RAGAS（<code>arXiv:2309.15217</code>）的做法是先把回答拆成原子陈述集合 <code>S</code>，再逐条对照检索上下文验证，按 <code>F = |V| / |S|</code> 算忠实度；ALCE（EMNLP 2023，<code>arXiv:2305.14627</code>）则把引用质量拆成两个正交指标——引用召回（Citation Recall，看某句挂出来的引用合在一起能不能推出该句）和引用精确率（Citation Precision，若单条引用自身推不出该句，且删掉它后其余引用仍能推出该句，就判该引用无关），论文在 ELI5 上测出即便强模型也有约 50% 的回答缺乏完整引用支撑。</p>
+<p>再回头看我那刺眼的 <code>42.3%</code> 引用准确率（67 题有引用的已回答题里，平均每题引用 <code>3.43</code> 条、命中标准条款 <code>1.27</code> 条），原因其实有两个层面：一是标准答案只标核心主条款，模型顺手补充相关背景条款也会把分母拉大；二是真的存在引用堆砌，比如 <code>validity-03</code> 里有一句“知识库中该办法的资料状态为‘有效期内（至 2026-11-10）’[1][2][3][4][5][6]”，一口气把 6 条片段全挂上去，单题引用准确率直接跌到 <code>16.7%</code>（1/6）。如果不把“单句归因核验”和“标准条款精准度”拆开，单看 <code>42.3%</code> 根本分不清模型是在补充有用背景，还是在乱贴编号。</p>
+<h2 id="最小可运行示例三态判定引用解耦与命题级归因"><a href="#最小可运行示例三态判定引用解耦与命题级归因" class="headerlink" title="最小可运行示例：三态判定、引用解耦与命题级归因"></a>最小可运行示例：三态判定、引用解耦与命题级归因</h2>
+<p>下面这段零依赖 TypeScript 可以直接在 Node v22.19.0（<code>node --experimental-strip-types</code>）上跑通，把上面拆出来的三件事合在一个小内核里：三态作答分类（并保证 <code>partial_answer</code> 照样进忠实度评审）、角标合规与语义条款覆盖解耦、异构裁判护栏，以及 RAGAS 命题忠实度加 ALCE 风格的引用召回与引用精确率：</p>
+<figure class="highlight typescript"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br><span class="line">30</span><br><span class="line">31</span><br><span class="line">32</span><br><span class="line">33</span><br><span class="line">34</span><br><span class="line">35</span><br><span class="line">36</span><br><span class="line">37</span><br><span class="line">38</span><br><span class="line">39</span><br><span class="line">40</span><br><span class="line">41</span><br><span class="line">42</span><br><span class="line">43</span><br><span class="line">44</span><br><span class="line">45</span><br><span class="line">46</span><br><span class="line">47</span><br><span class="line">48</span><br><span class="line">49</span><br><span class="line">50</span><br><span class="line">51</span><br><span class="line">52</span><br><span class="line">53</span><br><span class="line">54</span><br><span class="line">55</span><br><span class="line">56</span><br><span class="line">57</span><br><span class="line">58</span><br><span class="line">59</span><br><span class="line">60</span><br><span class="line">61</span><br><span class="line">62</span><br><span class="line">63</span><br><span class="line">64</span><br><span class="line">65</span><br><span class="line">66</span><br><span class="line">67</span><br><span class="line">68</span><br><span class="line">69</span><br><span class="line">70</span><br><span class="line">71</span><br><span class="line">72</span><br><span class="line">73</span><br><span class="line">74</span><br><span class="line">75</span><br><span class="line">76</span><br><span class="line">77</span><br><span class="line">78</span><br><span class="line">79</span><br><span class="line">80</span><br><span class="line">81</span><br><span class="line">82</span><br><span class="line">83</span><br><span class="line">84</span><br><span class="line">85</span><br><span class="line">86</span><br><span class="line">87</span><br><span class="line">88</span><br><span class="line">89</span><br><span class="line">90</span><br><span class="line">91</span><br><span class="line">92</span><br><span class="line">93</span><br><span class="line">94</span><br><span class="line">95</span><br><span class="line">96</span><br><span class="line">97</span><br><span class="line">98</span><br><span class="line">99</span><br><span class="line">100</span><br><span class="line">101</span><br><span class="line">102</span><br><span class="line">103</span><br><span class="line">104</span><br><span class="line">105</span><br><span class="line">106</span><br><span class="line">107</span><br><span class="line">108</span><br><span class="line">109</span><br><span class="line">110</span><br><span class="line">111</span><br><span class="line">112</span><br><span class="line">113</span><br><span class="line">114</span><br><span class="line">115</span><br><span class="line">116</span><br><span class="line">117</span><br><span class="line">118</span><br><span class="line">119</span><br><span class="line">120</span><br><span class="line">121</span><br><span class="line">122</span><br><span class="line">123</span><br><span class="line">124</span><br><span class="line">125</span><br><span class="line">126</span><br><span class="line">127</span><br><span class="line">128</span><br><span class="line">129</span><br><span class="line">130</span><br><span class="line">131</span><br><span class="line">132</span><br><span class="line">133</span><br><span class="line">134</span><br><span class="line">135</span><br><span class="line">136</span><br><span class="line">137</span><br><span class="line">138</span><br><span class="line">139</span><br><span class="line">140</span><br><span class="line">141</span><br><span class="line">142</span><br><span class="line">143</span><br><span class="line">144</span><br><span class="line">145</span><br><span class="line">146</span><br><span class="line">147</span><br><span class="line">148</span><br><span class="line">149</span><br><span class="line">150</span><br><span class="line">151</span><br><span class="line">152</span><br><span class="line">153</span><br><span class="line">154</span><br><span class="line">155</span><br><span class="line">156</span><br><span class="line">157</span><br><span class="line">158</span><br><span class="line">159</span><br><span class="line">160</span><br><span class="line">161</span><br><span class="line">162</span><br><span class="line">163</span><br><span class="line">164</span><br><span class="line">165</span><br><span class="line">166</span><br><span class="line">167</span><br><span class="line">168</span><br><span class="line">169</span><br><span class="line">170</span><br><span class="line">171</span><br><span class="line">172</span><br><span class="line">173</span><br><span class="line">174</span><br><span class="line">175</span><br><span class="line">176</span><br><span class="line">177</span><br><span class="line">178</span><br><span class="line">179</span><br><span class="line">180</span><br><span class="line">181</span><br><span class="line">182</span><br><span class="line">183</span><br><span class="line">184</span><br><span class="line">185</span><br><span class="line">186</span><br><span class="line">187</span><br><span class="line">188</span><br><span class="line">189</span><br><span class="line">190</span><br><span class="line">191</span><br><span class="line">192</span><br><span class="line">193</span><br><span class="line">194</span><br><span class="line">195</span><br><span class="line">196</span><br><span class="line">197</span><br><span class="line">198</span><br><span class="line">199</span><br><span class="line">200</span><br><span class="line">201</span><br><span class="line">202</span><br><span class="line">203</span><br><span class="line">204</span><br><span class="line">205</span><br><span class="line">206</span><br><span class="line">207</span><br><span class="line">208</span><br><span class="line">209</span><br><span class="line">210</span><br><span class="line">211</span><br><span class="line">212</span><br><span class="line">213</span><br><span class="line">214</span><br><span class="line">215</span><br><span class="line">216</span><br><span class="line">217</span><br><span class="line">218</span><br><span class="line">219</span><br><span class="line">220</span><br><span class="line">221</span><br><span class="line">222</span><br><span class="line">223</span><br><span class="line">224</span><br><span class="line">225</span><br><span class="line">226</span><br><span class="line">227</span><br><span class="line">228</span><br><span class="line">229</span><br><span class="line">230</span><br><span class="line">231</span><br><span class="line">232</span><br><span class="line">233</span><br><span class="line">234</span><br><span class="line">235</span><br><span class="line">236</span><br><span class="line">237</span><br><span class="line">238</span><br><span class="line">239</span><br><span class="line">240</span><br><span class="line">241</span><br><span class="line">242</span><br><span class="line">243</span><br><span class="line">244</span><br><span class="line">245</span><br><span class="line">246</span><br><span class="line">247</span><br><span class="line">248</span><br><span class="line">249</span><br><span class="line">250</span><br><span class="line">251</span><br><span class="line">252</span><br><span class="line">253</span><br><span class="line">254</span><br><span class="line">255</span><br><span class="line">256</span><br><span class="line">257</span><br><span class="line">258</span><br><span class="line">259</span><br><span class="line">260</span><br><span class="line">261</span><br><span class="line">262</span><br><span class="line">263</span><br><span class="line">264</span><br><span class="line">265</span><br><span class="line">266</span><br><span class="line">267</span><br><span class="line">268</span><br><span class="line">269</span><br><span class="line">270</span><br><span class="line">271</span><br><span class="line">272</span><br><span class="line">273</span><br><span class="line">274</span><br><span class="line">275</span><br><span class="line">276</span><br><span class="line">277</span><br><span class="line">278</span><br><span class="line">279</span><br><span class="line">280</span><br><span class="line">281</span><br><span class="line">282</span><br><span class="line">283</span><br><span class="line">284</span><br><span class="line">285</span><br><span class="line">286</span><br><span class="line">287</span><br></pre></td><td class="code"><pre><span class="line">import assert from 'node:assert/strict';</span><br><span class="line"></span><br><span class="line">export interface RetrievedChunk {</span><br><span class="line">  ref: string;</span><br><span class="line">  docTitle: string;</span><br><span class="line">  locators: string[]; // 如 ['mid-long-term-market-2025:第六十条']</span><br><span class="line">  text: string;</span><br><span class="line">}</span><br><span class="line"></span><br><span class="line">export interface AtomicClaim {</span><br><span class="line">  text: string;</span><br><span class="line">  citedRefs: string[];</span><br><span class="line">}</span><br><span class="line"></span><br><span class="line">export type AnswerState = 'answered' | 'partial_answer' | 'full_refusal';</span><br><span class="line">export type ClaimVerdict = 'supported' | 'unsupported' | 'uncertain';</span><br><span class="line"></span><br><span class="line">export interface EvalReport {</span><br><span class="line">  state: AnswerState;</span><br><span class="line">  shouldJudgeFaithfulness: boolean;</span><br><span class="line">  markerCompliance: boolean;</span><br><span class="line">  formatDrift: boolean;</span><br><span class="line">  invalidRefs: string[];</span><br><span class="line">  goldCoverageByMarker: number;</span><br><span class="line">  goldCoverageByEvidence: number;</span><br><span class="line">  claimFaithfulness: number | null;</span><br><span class="line">  citationRecall: number | null;</span><br><span class="line">  citationPrecision: number | null;</span><br><span class="line">  uncertainClaims: number;</span><br><span class="line">}</span><br><span class="line"></span><br><span class="line">const NO_EVIDENCE_PREFIX = '知识库中未找到与该问题相关的规则条款';</span><br><span class="line">const MARKER_RE = /[[【]\s*(W?\d{1,3}(?:\s*[,，、]\s*W?\d{1,3})*)\s*[\]】]/g;</span><br><span class="line">const REFUSAL_RE = /知识库中未找到|未收录.{0,12}(?:规则|条款|依据)/;</span><br><span class="line">const ARTICLE_RE = /第[一二三四五六七八九十百零〇]+条/g;</span><br><span class="line"></span><br><span class="line">export function parseMarkerRefs(text: string): string[] {</span><br><span class="line">  const refs: string[] = [];</span><br><span class="line">  for (const m of text.matchAll(MARKER_RE)) {</span><br><span class="line">    for (const ref of m[1].split(/\s*[,，、]\s*/)) {</span><br><span class="line">      if (!refs.includes(ref)) refs.push(ref);</span><br><span class="line">    }</span><br><span class="line">  }</span><br><span class="line">  return refs;</span><br><span class="line">}</span><br><span class="line"></span><br><span class="line">// 1. 三态拒答判定：区分“完全拒答”“部分作答/附边界说明”与“完整作答”</span><br><span class="line">export function classifyAnswerState(</span><br><span class="line">  answer: string,</span><br><span class="line">  validCitedCount: number,</span><br><span class="line">  retrievedCount: number,</span><br><span class="line">): AnswerState {</span><br><span class="line">  const trimmed = answer.trim();</span><br><span class="line">  if (!trimmed || trimmed.startsWith(NO_EVIDENCE_PREFIX) || retrievedCount === 0) {</span><br><span class="line">    return 'full_refusal';</span><br><span class="line">  }</span><br><span class="line">  if (!REFUSAL_RE.test(trimmed)) return 'answered';</span><br><span class="line"></span><br><span class="line">  // 首句结论直接声明未找到依据，视为整题拒答（如 out_of_scope-03）</span><br><span class="line">  const lead = trimmed.split(/\n+/)[0].replace(/[*#&gt;\s]/g, '');</span><br><span class="line">  if (/^(?:结论[：:])?知识库中未找到/.test(lead)) return 'full_refusal';</span><br><span class="line"></span><br><span class="line">  // 正文已有实质引用或明确条款依据，末尾才补“某细则未找到”，归为部分作答而非拒答</span><br><span class="line">  const hasSubstantiveBody = validCitedCount &gt; 0 || ARTICLE_RE.test(trimmed);</span><br><span class="line">  return hasSubstantiveBody ? 'partial_answer' : 'full_refusal';</span><br><span class="line">}</span><br><span class="line"></span><br><span class="line">// 2. 解耦“角标格式合规”与“语义条款覆盖”：明文写出《规则》第X条也不把要点覆盖打成 0</span><br><span class="line">function findExplicitArticleLocators(answer: string, chunks: RetrievedChunk[]): string[] {</span><br><span class="line">  const mentionedArticles = new Set(answer.match(ARTICLE_RE) ?? []);</span><br><span class="line">  if (mentionedArticles.size === 0) return [];</span><br><span class="line">  const matched: string[] = [];</span><br><span class="line">  for (const chunk of chunks) {</span><br><span class="line">    for (const loc of chunk.locators) {</span><br><span class="line">      const article = loc.split(':')[1];</span><br><span class="line">      if (article &amp;&amp; mentionedArticles.has(article) &amp;&amp; !matched.includes(loc)) {</span><br><span class="line">        matched.push(loc);</span><br><span class="line">      }</span><br><span class="line">    }</span><br><span class="line">  }</span><br><span class="line">  return matched;</span><br><span class="line">}</span><br><span class="line"></span><br><span class="line">function calcGoldCoverage(gold: string[][], locators: string[]): number {</span><br><span class="line">  if (gold.length === 0) return 1;</span><br><span class="line">  const hitGroups = gold.filter((group) =&gt; group.some((g) =&gt; locators.includes(g))).length;</span><br><span class="line">  return hitGroups / gold.length;</span><br><span class="line">}</span><br><span class="line"></span><br><span class="line">// 3. 异构裁判护栏 + 命题级忠实度（RAGAS F = |V| / |S|）与 ALCE 引用召回/精确率</span><br><span class="line">export function evaluateRagAnswer(input: {</span><br><span class="line">  answer: string;</span><br><span class="line">  chunks: RetrievedChunk[];</span><br><span class="line">  gold: string[][];</span><br><span class="line">  claims: AtomicClaim[];</span><br><span class="line">  answerModel: string;</span><br><span class="line">  judgeModel: string;</span><br><span class="line">  verifySupport: (claim: string, chunks: RetrievedChunk[]) =&gt; ClaimVerdict;</span><br><span class="line">}): EvalReport {</span><br><span class="line">  if (input.answerModel === input.judgeModel) {</span><br><span class="line">    throw new Error('judge_policy_violation: cross-model judge required to curb self-preference bias');</span><br><span class="line">  }</span><br><span class="line"></span><br><span class="line">  const byRef = new Map(input.chunks.map((c) =&gt; [c.ref, c]));</span><br><span class="line">  const markerRefs = parseMarkerRefs(input.answer);</span><br><span class="line">  const validRefs = markerRefs.filter((r) =&gt; byRef.has(r));</span><br><span class="line">  const invalidRefs = markerRefs.filter((r) =&gt; !byRef.has(r));</span><br><span class="line"></span><br><span class="line">  const state = classifyAnswerState(input.answer, validRefs.length, input.chunks.length);</span><br><span class="line">  const markerCompliance = invalidRefs.length === 0 &amp;&amp; validRefs.length &gt; 0;</span><br><span class="line"></span><br><span class="line">  const markerLocators = validRefs.flatMap((r) =&gt; byRef.get(r)!.locators);</span><br><span class="line">  const textLocators = findExplicitArticleLocators(input.answer, input.chunks);</span><br><span class="line">  const evidenceLocators = [...new Set([...markerLocators, ...textLocators])];</span><br><span class="line"></span><br><span class="line">  const goldCoverageByMarker = calcGoldCoverage(input.gold, markerLocators);</span><br><span class="line">  const goldCoverageByEvidence = calcGoldCoverage(input.gold, evidenceLocators);</span><br><span class="line">  const formatDrift = !markerCompliance &amp;&amp; textLocators.length &gt; 0;</span><br><span class="line"></span><br><span class="line">  // 关键修正：partial_answer 同样进入忠实度评审，不因末尾附注被漏审</span><br><span class="line">  const shouldJudgeFaithfulness = state !== 'full_refusal' &amp;&amp; input.chunks.length &gt; 0;</span><br><span class="line">  if (!shouldJudgeFaithfulness || input.claims.length === 0) {</span><br><span class="line">    return {</span><br><span class="line">      state,</span><br><span class="line">      shouldJudgeFaithfulness,</span><br><span class="line">      markerCompliance,</span><br><span class="line">      formatDrift,</span><br><span class="line">      invalidRefs,</span><br><span class="line">      goldCoverageByMarker,</span><br><span class="line">      goldCoverageByEvidence,</span><br><span class="line">      claimFaithfulness: null,</span><br><span class="line">      citationRecall: null,</span><br><span class="line">      citationPrecision: null,</span><br><span class="line">      uncertainClaims: 0,</span><br><span class="line">    };</span><br><span class="line">  }</span><br><span class="line"></span><br><span class="line">  let supportedClaims = 0;</span><br><span class="line">  let uncertainClaims = 0;</span><br><span class="line">  let citedSupportedClaims = 0;</span><br><span class="line">  let totalCheckedCitations = 0;</span><br><span class="line">  let preciseCitations = 0;</span><br><span class="line"></span><br><span class="line">  for (const claim of input.claims) {</span><br><span class="line">    // 命题忠实度：对照全部检索上下文核验（RAGAS F = |V| / |S|）</span><br><span class="line">    const globalVerdict = input.verifySupport(claim.text, input.chunks);</span><br><span class="line">    if (globalVerdict === 'supported') supportedClaims += 1;</span><br><span class="line">    if (globalVerdict === 'uncertain') uncertainClaims += 1;</span><br><span class="line"></span><br><span class="line">    // ALCE 引用召回：只看该句挂出来的 [refs] 联合能否推出命题</span><br><span class="line">    const citedChunks = claim.citedRefs</span><br><span class="line">      .map((r) =&gt; byRef.get(r))</span><br><span class="line">      .filter((c): c is RetrievedChunk =&gt; Boolean(c));</span><br><span class="line">    const citedEntails =</span><br><span class="line">      citedChunks.length &gt; 0 &amp;&amp; input.verifySupport(claim.text, citedChunks) === 'supported';</span><br><span class="line">    if (citedEntails) citedSupportedClaims += 1;</span><br><span class="line"></span><br><span class="line">    // ALCE 引用精确率：单条无法支撑且去掉后其余引用仍足够支撑，即判为无关引用</span><br><span class="line">    for (const ref of claim.citedRefs) {</span><br><span class="line">      totalCheckedCitations += 1;</span><br><span class="line">      if (!citedEntails) continue;</span><br><span class="line">      const single = byRef.get(ref);</span><br><span class="line">      if (!single) continue;</span><br><span class="line">      const others = citedChunks.filter((c) =&gt; c.ref !== ref);</span><br><span class="line">      const singleSupports = input.verifySupport(claim.text, [single]) === 'supported';</span><br><span class="line">      const othersAloneSuffice =</span><br><span class="line">        others.length &gt; 0 &amp;&amp; input.verifySupport(claim.text, others) === 'supported';</span><br><span class="line">      const irrelevant = !singleSupports &amp;&amp; othersAloneSuffice;</span><br><span class="line">      if (!irrelevant) preciseCitations += 1;</span><br><span class="line">    }</span><br><span class="line">  }</span><br><span class="line"></span><br><span class="line">  const decidableClaims = input.claims.length - uncertainClaims;</span><br><span class="line">  return {</span><br><span class="line">    state,</span><br><span class="line">    shouldJudgeFaithfulness,</span><br><span class="line">    markerCompliance,</span><br><span class="line">    formatDrift,</span><br><span class="line">    invalidRefs,</span><br><span class="line">    goldCoverageByMarker,</span><br><span class="line">    goldCoverageByEvidence,</span><br><span class="line">    claimFaithfulness: decidableClaims &gt; 0 ? supportedClaims / decidableClaims : null,</span><br><span class="line">    citationRecall: citedSupportedClaims / input.claims.length,</span><br><span class="line">    citationPrecision: totalCheckedCitations &gt; 0 ? preciseCitations / totalCheckedCitations : 0,</span><br><span class="line">    uncertainClaims,</span><br><span class="line">  };</span><br><span class="line">}</span><br><span class="line"></span><br><span class="line">// --- 本地自测：复现数问工作台 4 类评测失真 ---</span><br><span class="line">const mockVerifier = (claim: string, chunks: RetrievedChunk[]): ClaimVerdict =&gt; {</span><br><span class="line">  if (claim.includes('未知省份细则')) return 'uncertain';</span><br><span class="line">  const corpus = chunks.map((c) =&gt; c.text).join('\n');</span><br><span class="line">  if (claim.includes('2个工作日')) return corpus.includes('月度交易2个工作日') ? 'supported' : 'unsupported';</span><br><span class="line">  if (claim.includes('发电侧价格')) return corpus.includes('电能量价格、辅助服务费用') ? 'supported' : 'unsupported';</span><br><span class="line">  if (claim.includes('有效期5年')) return corpus.includes('有效期5年') ? 'supported' : 'unsupported';</span><br><span class="line">  return 'unsupported';</span><br><span class="line">};</span><br><span class="line"></span><br><span class="line">// 1. 异构裁判护栏：同模型自审直接拦截</span><br><span class="line">assert.throws(</span><br><span class="line">  () =&gt;</span><br><span class="line">    evaluateRagAnswer({</span><br><span class="line">      answer: '结论[1]',</span><br><span class="line">      chunks: [{ ref: '1', docTitle: '规则', locators: ['d:第一条'], text: '原文' }],</span><br><span class="line">      gold: [['d:第一条']],</span><br><span class="line">      claims: [],</span><br><span class="line">      answerModel: 'deepseek-chat',</span><br><span class="line">      judgeModel: 'deepseek-chat',</span><br><span class="line">      verifySupport: mockVerifier,</span><br><span class="line">    }),</span><br><span class="line">  /cross-model judge required/,</span><br><span class="line">);</span><br><span class="line"></span><br><span class="line">// 2. 复现 lookup-19：答完附一句“未找到分摊标准”，归为 partial_answer 且必须进入忠实度评审</span><br><span class="line">const lookup19 = evaluateRagAnswer({</span><br><span class="line">  answer:</span><br><span class="line">    '**结论：** 发电侧价格由电能量价格、辅助服务费用等构成[3]。\n说明：知识库中未找到关于辅助服务费用具体分摊标准的规则。',</span><br><span class="line">  chunks: [</span><br><span class="line">    { ref: '1', docTitle: '电力现货市场基本规则（试行）', locators: ['spot:第九十一条'], text: '电能量电费计算' },</span><br><span class="line">    { ref: '3', docTitle: '电力现货市场基本规则（试行）', locators: ['spot:第三十三条'], text: '发电侧价格由电能量价格、辅助服务费用等构成' },</span><br><span class="line">  ],</span><br><span class="line">  gold: [['spot:第三十三条']],</span><br><span class="line">  claims: [{ text: '发电侧价格由电能量价格、辅助服务费用构成', citedRefs: ['3'] }],</span><br><span class="line">  answerModel: 'deepseek-chat',</span><br><span class="line">  judgeModel: 'claude-sonnet',</span><br><span class="line">  verifySupport: mockVerifier,</span><br><span class="line">});</span><br><span class="line">assert.equal(lookup19.state, 'partial_answer');</span><br><span class="line">assert.equal(lookup19.shouldJudgeFaithfulness, true);</span><br><span class="line">assert.equal(lookup19.goldCoverageByMarker, 1);</span><br><span class="line">assert.equal(lookup19.citationRecall, 1);</span><br><span class="line">assert.equal(lookup19.citationPrecision, 1);</span><br><span class="line"></span><br><span class="line">// 3. 复现 out_of_scope-03：首句明确拒答，归为 full_refusal</span><br><span class="line">const oos03 = evaluateRagAnswer({</span><br><span class="line">  answer: '**结论：知识库中未找到依据。** 现有资料未收录家用光伏补贴标准。',</span><br><span class="line">  chunks: [{ ref: '1', docTitle: '电力中长期市场基本规则', locators: ['mlt:第二十六条'], text: '绿色电力定义' }],</span><br><span class="line">  gold: [],</span><br><span class="line">  claims: [],</span><br><span class="line">  answerModel: 'deepseek-chat',</span><br><span class="line">  judgeModel: 'claude-sonnet',</span><br><span class="line">  verifySupport: mockVerifier,</span><br><span class="line">});</span><br><span class="line">assert.equal(oos03.state, 'full_refusal');</span><br><span class="line">assert.equal(oos03.shouldJudgeFaithfulness, false);</span><br><span class="line"></span><br><span class="line">// 4. 复现 lookup-02：明文写了《规则》第六十条但漏打 [1]，标出 formatDrift 但不把语义要点打成 0</span><br><span class="line">const lookup02 = evaluateRagAnswer({</span><br><span class="line">  answer: '**结论：月度交易的电网安全校核应在 2 个工作日内完成。** 《电力中长期市场基本规则》第六十条规定月度交易2个工作日。',</span><br><span class="line">  chunks: [</span><br><span class="line">    { ref: '1', docTitle: '电力中长期市场基本规则', locators: ['mlt:第六十条'], text: '第六十条 月度交易2个工作日。' },</span><br><span class="line">  ],</span><br><span class="line">  gold: [['mlt:第六十条']],</span><br><span class="line">  claims: [{ text: '月度交易安全校核需在2个工作日内完成', citedRefs: [] }],</span><br><span class="line">  answerModel: 'deepseek-chat',</span><br><span class="line">  judgeModel: 'claude-sonnet',</span><br><span class="line">  verifySupport: mockVerifier,</span><br><span class="line">});</span><br><span class="line">assert.equal(lookup02.markerCompliance, false);</span><br><span class="line">assert.equal(lookup02.formatDrift, true);</span><br><span class="line">assert.equal(lookup02.goldCoverageByMarker, 0);</span><br><span class="line">assert.equal(lookup02.goldCoverageByEvidence, 1);</span><br><span class="line">assert.equal(lookup02.claimFaithfulness, 1);</span><br><span class="line">assert.equal(lookup02.citationRecall, 0);</span><br><span class="line"></span><br><span class="line">// 5. 复现引用张冠李戴 + 搭便车塞无关引用 + 裁判 uncertain 退路</span><br><span class="line">const attributionCase = evaluateRagAnswer({</span><br><span class="line">  answer: '有效期5年[2]。办法有效期5年[1][2][3]。未知省份细则待查[1]。',</span><br><span class="line">  chunks: [</span><br><span class="line">    { ref: '1', docTitle: '售电公司管理办法', locators: ['ret:第四十六条'], text: '第四十六条 有效期5年。' },</span><br><span class="line">    { ref: '2', docTitle: '售电公司管理办法', locators: ['ret:第三条'], text: '第三条 市场主体义务。' },</span><br><span class="line">    { ref: '3', docTitle: '售电公司管理办法', locators: ['ret:第十一条'], text: '第十一条 准入条件。' },</span><br><span class="line">  ],</span><br><span class="line">  gold: [['ret:第四十六条']],</span><br><span class="line">  claims: [</span><br><span class="line">    { text: '有效期5年', citedRefs: ['2'] }, // 张冠李戴：原文在 [1]，标了 [2]</span><br><span class="line">    { text: '办法有效期5年', citedRefs: ['1', '2', '3'] }, // 搭便车：[1] 足够支撑，[2][3] 无关</span><br><span class="line">    { text: '未知省份细则', citedRefs: ['1'] }, // 裁判留退路：返回 uncertain 而非硬猜</span><br><span class="line">  ],</span><br><span class="line">  answerModel: 'deepseek-chat',</span><br><span class="line">  judgeModel: 'claude-sonnet',</span><br><span class="line">  verifySupport: mockVerifier,</span><br><span class="line">});</span><br><span class="line">assert.equal(attributionCase.claimFaithfulness, 1);</span><br><span class="line">assert.equal(attributionCase.uncertainClaims, 1);</span><br><span class="line">assert.ok(Math.abs(attributionCase.citationRecall! - 1 / 3) &lt; 1e-9);</span><br><span class="line">assert.equal(attributionCase.citationPrecision, 0.2);</span><br></pre></td></tr></table></figure>
+<h2 id="踩过的三个坑"><a href="#踩过的三个坑" class="headerlink" title="踩过的三个坑"></a>踩过的三个坑</h2>
+<h3 id="坑一只盯汇总表不读原始日志把评分器-Bug-当成模型退化"><a href="#坑一只盯汇总表不读原始日志把评分器-Bug-当成模型退化" class="headerlink" title="坑一：只盯汇总表不读原始日志，把评分器 Bug 当成模型退化"></a>坑一：只盯汇总表不读原始日志，把评分器 Bug 当成模型退化</h3>
+<p>Anthropic 在 2026 年 1 月发的《Demystifying evals for AI agents》里讲过一个很典型的例子：Opus 4.5 在 CORE-Bench 上最初只拿了 <code>42%</code>，排查后发现大量失分来自过死的字符串评分器（比如期望 <code>96.124991...</code> 却惩罚了合理的 <code>96.12</code>）、任务描述歧义和过严的脚手架约束；修完评测 Bug 后分数直接跳到了 <code>95%</code>。文章专门把“读原始运行记录（Check the transcripts）”列成独立步骤，还提醒对多组件任务要保留部分得分（partial credit）。</p>
+<p>我自己这次就是活生生的反面教材。<code>baseline-answer-deepseek-flash.md</code> 里同时挂着 <code>库内回答率 92.4%</code> 和 <code>要点覆盖率 88.6%</code>，其实 6 道“误拒答”和 6 道“0 分漏答”里，超过一半是评分器自己写糙了。如果没逐题翻 <code>baseline-answer-deepseek-flash.json</code>，我可能花两天去改检索排序和系统 Prompt，把原本答得很好的模型改坏。</p>
+<h3 id="坑二Prompt-里同时提两套引用格式线上前端和评测一起遭殃"><a href="#坑二Prompt-里同时提两套引用格式线上前端和评测一起遭殃" class="headerlink" title="坑二：Prompt 里同时提两套引用格式，线上前端和评测一起遭殃"></a>坑二：Prompt 里同时提两套引用格式，线上前端和评测一起遭殃</h3>
+<p>回看 <a href="https://github.com/annoyc/deepseek-db-chat/blob/ce2d55eecbd4397e09b5504b768d75a82c2d1796/src/server/knowledge/prompt.ts#L9-L10" target="_blank" rel="noopener"><code>src/server/knowledge/prompt.ts</code></a>，规则 1 要求事实结论后紧跟 <code>[1]</code>、<code>[2]</code>，规则 2 又要求写明文件名和条款（如《电力中长期市场基本规则》第七十七条）。模型在长篇条文推理里，有 6/73（约 8.2%）的概率写完完整法规名和条号就觉得“已经引用够清楚了”，顺手省掉了 <code>[1]</code>。</p>
+<p>评测侧拆开 <code>markerCompliance</code> 和 <code>goldCoverageByEvidence</code> 只是止血，让指标不再误报；真正要修线上用户体验（保证前端右侧来源高亮和行内角标可点），还得在 Prompt 里给出一句正反例，或者像我在代码里 <code>findExplicitArticleLocators</code> 那样，在流结束后的 <code>citation_check</code> 阶段对已检出条款做一次确定性回填对齐，至少别让界面对着一份精确写明条款号的回答弹红叉说“回答没有标注来源”。</p>
+<h3 id="坑三把-100-忠实度当成终点没给裁判做反例校准和退路"><a href="#坑三把-100-忠实度当成终点没给裁判做反例校准和退路" class="headerlink" title="坑三：把 100% 忠实度当成终点，没给裁判做反例校准和退路"></a>坑三：把 100% 忠实度当成终点，没给裁判做反例校准和退路</h3>
+<p>Anthropic 在同一篇工程指南里写得很直白：跑到 <code>100%</code> 的评测集只能防回归，已经给不出任何改进信号（eval saturation）。同时，零样本提示词写出来的 LLM-as-a-Judge 往往要么太宽、要么在上下文不足时硬编理由，所以他们建议给裁判明确留一个 <code>"Unknown"</code> 退路，并用人工标注定期对齐。</p>
+<p>Vectara 在 EMNLP 2025 工业界论文 FaithJudge（<code>arXiv:2505.04847</code>）里也走了类似的校准思路：不靠干巴巴的系统提示词让裁判凭空拿捏“轻微推论算 0.5 还是 1”，直接把来自多个模型家族、带人工标注的真实幻觉案例放进裁判上下文做参照，再评判新样本。落回数问工作台，接下来改 <code>evals/knowledge/judge.ts</code> 时，至少要补三样东西：默认强制异构裁判模型、放开对 <code>partial_answer</code> 的忠实度核验，以及在评测集里专门埋 10 到 15 道“人工注入细微数字篡改、条款张冠李戴和超出原文推论”的负样本，先考一考裁判自己能不能把忠实度从 <code>100.0%</code> 压下来。</p>
+<h2 id="小结"><a href="#小结" class="headerlink" title="小结"></a>小结</h2>
+<p>做 RAG 端到端评测时，评分器本身就是代码，和业务代码一样会出 Bug，甚至比模型更会骗人：</p>
+<ul>
+<li>拒答判定不能靠全文本子串正则，要区分零依据或首句结论的完全拒答、以及正文有据可查但末尾交代缺口的部分作答，而且后者必须照常进入忠实度评审。</li>
+<li>把前端展示用的 <code>[n]</code> 角标合规和答案的语义要点覆盖拆成两个独立指标，避免格式漂移把答对的题打成零分，同时能精确定位该修 Prompt 还是该修检索。</li>
+<li>忠实度跑到 <code>100%</code> 时先查裁判，别急着开香槟：换异构模型防自我偏好，把整篇粗打分下沉到命题级忠实度和单句引用归因核验，再用人工负样本校准裁判的敏感度。</li>
+</ul>
+<p>参考：</p>
+<ul>
+<li><a href="https://github.com/annoyc/deepseek-db-chat/blob/ce2d55eecbd4397e09b5504b768d75a82c2d1796/evals/knowledge/results/baseline-answer-deepseek-flash.md#L1-L39" target="_blank" rel="noopener">evals/knowledge/results/baseline-answer-deepseek-flash.md（89 题端到端回答与忠实度汇总）</a></li>
+<li><a href="https://github.com/annoyc/deepseek-db-chat/blob/ce2d55eecbd4397e09b5504b768d75a82c2d1796/evals/knowledge/answer.ts#L35-L116" target="_blank" rel="noopener">evals/knowledge/answer.ts（拒答判定、引用与要点覆盖打分）</a></li>
+<li><a href="https://github.com/annoyc/deepseek-db-chat/blob/ce2d55eecbd4397e09b5504b768d75a82c2d1796/evals/knowledge/judge.ts#L1-L78" target="_blank" rel="noopener">evals/knowledge/judge.ts（LLM-as-a-Judge 忠实度评审实现）</a></li>
+<li><a href="https://github.com/annoyc/deepseek-db-chat/blob/ce2d55eecbd4397e09b5504b768d75a82c2d1796/evals/knowledge/runner.ts#L258-L308" target="_blank" rel="noopener">evals/knowledge/runner.ts（忠实度跳过条件与默认裁判模型配置）</a></li>
+<li><a href="https://github.com/annoyc/deepseek-db-chat/blob/ce2d55eecbd4397e09b5504b768d75a82c2d1796/src/server/knowledge/citations.ts#L1-L20" target="_blank" rel="noopener">src/server/knowledge/citations.ts（角标正则校验）</a></li>
+<li><a href="https://github.com/annoyc/deepseek-db-chat/blob/ce2d55eecbd4397e09b5504b768d75a82c2d1796/src/server/knowledge/prompt.ts#L6-L33" target="_blank" rel="noopener">src/server/knowledge/prompt.ts（双轨引用规则与 scopeInstruction）</a></li>
+<li><a href="https://www.anthropic.com/research/demystifying-evals-for-ai-agents" target="_blank" rel="noopener">Demystifying evals for AI agents — Anthropic Engineering (2026-01-09)</a></li>
+<li><a href="https://arxiv.org/abs/2305.14627" target="_blank" rel="noopener">Enabling Large Language Models to Generate Text with Citations（ALCE，EMNLP 2023，arXiv:2305.14627）</a></li>
+<li><a href="https://arxiv.org/abs/2309.15217" target="_blank" rel="noopener">Ragas: Automated Evaluation of Retrieval Augmented Generation（arXiv:2309.15217）</a></li>
+<li><a href="https://arxiv.org/abs/2404.13076" target="_blank" rel="noopener">LLM Evaluators Recognize and Favor Their Own Generations（arXiv:2404.13076）</a></li>
+<li><a href="https://arxiv.org/abs/2410.21819" target="_blank" rel="noopener">Self-Preference Bias in LLM-as-a-Judge（NeurIPS 2024 Safe Generative AI Workshop，arXiv:2410.21819）</a></li>
+<li><a href="https://arxiv.org/abs/2505.04847" target="_blank" rel="noopener">Benchmarking LLM Faithfulness in RAG with Evolving Leaderboards（FaithJudge，EMNLP 2025 Industry Track，arXiv:2505.04847）</a></li>
+</ul>
+    </div>
+
+    <footer class="post-footer">
+        <div class="post-tags">
+          <a href="/agent/" rel="tag"># Agent</a>
+          <a href="/agent/" rel="tag"># RAG</a>
+          <a href="/agent/" rel="tag"># 评测</a>
+          <a href="/agent/" rel="tag"># 数问工作台</a>
+        </div>
+        <div class="post-nav">
+          <div class="post-nav-next post-nav-item">
+              <a href="/2026/12/19/streaming-generative-ui-compiler-reconciler-sandbox/" rel="next" title="Agent 边流式输出边画交互 UI，为什么刚拖动的滑块总被下一帧冲掉：增量编译、状态保活与沙箱边界">
+                <i class="fa fa-chevron-left"></i> Agent 边流式输出边画交互 UI，为什么刚拖动的滑块总被下一帧冲掉：增量编译、状态保活与沙箱边界
+              </a>
+          </div>
+          <span class="post-nav-divider"></span>
+          <div class="post-nav-prev post-nav-item">
+              
+          </div>
+        </div>
+    </footer>
+  </div>
+  
+  
+  
+  </article>
+
+
+
+    <div class="post-spread">
+      
+    </div>
+  </div>
+
+
+          </div>
+          
+
+
+          
+
+  
+
+
+
+        </div>
+        
+          
+  
+  <div class="sidebar-toggle">
+    <div class="sidebar-toggle-line-wrap">
+      <span class="sidebar-toggle-line sidebar-toggle-line-first"></span>
+      <span class="sidebar-toggle-line sidebar-toggle-line-middle"></span>
+      <span class="sidebar-toggle-line sidebar-toggle-line-last"></span>
+    </div>
+  </div>
+
+  <aside id="sidebar" class="sidebar">
+    
+    <div class="sidebar-inner">
+
+      
+
+      
+        <ul class="sidebar-nav motion-element">
+          <li class="sidebar-nav-toc sidebar-nav-active" data-target="post-toc-wrap">
+            文章目录
+          </li>
+          <li class="sidebar-nav-overview" data-target="site-overview-wrap">
+            站点概览
+          </li>
+        </ul>
+      
+
+      <section class="site-overview-wrap sidebar-panel">
+        <div class="site-overview">
+          <div class="site-author motion-element" itemprop="author" itemscope itemtype="http://schema.org/Person">
+            
+              <img class="site-author-image" itemprop="image"
+                src="https://cdn.jsdelivr.net/gh/yc2hang/cdn-assets/avatar/avatar.jpg"
+                alt="ycblue" />
+            
+              <p class="site-author-name" itemprop="name">ycblue</p>
+              <p class="site-description motion-element" itemprop="description">stay hungry, stay foolish</p>
+          </div>
+
+          <nav class="site-state motion-element">
+
+            
+              <div class="site-state-item site-state-posts">
+              
+                <a href="/archives/%7C%7Carchive">
+              
+                  <span class="site-state-item-count">30</span>
+                  <span class="site-state-item-name">日志</span>
+                </a>
+              </div>
+            
+
+            
+              
+              
+              <div class="site-state-item site-state-categories">
+                <a href="/categories/index.html">
+                  <span class="site-state-item-count">3</span>
+                  <span class="site-state-item-name">分类</span>
+                </a>
+              </div>
+            
+
+            
+              
+              
+              <div class="site-state-item site-state-tags">
+                <a href="/tags/index.html">
+                  <span class="site-state-item-count">14</span>
+                  <span class="site-state-item-name">标签</span>
+                </a>
+              </div>
+            
+
+          </nav>
+
+          
+
+          
+            <div class="links-of-author motion-element">
+                
+                  <span class="links-of-author-item">
+                    <a href="https://github.com/yc2hang" target="_blank" title="GitHub">
+                      
+                        <i class="fa fa-fw fa-github"></i>GitHub</a>
+                  </span>
+                
+                  <span class="links-of-author-item">
+                    <a href="mailto:yc2hangycz@gmail.com" target="_blank" title="E-Mail">
+                      
+                        <i class="fa fa-fw fa-envelope"></i>E-Mail</a>
+                  </span>
+                
+            </div>
+          
+
+          
+          
+
+          
+          
+
+          
+
+        </div>
+      </section>
+
+      
+      <!--noindex-->
+        <section class="post-toc-wrap motion-element sidebar-panel sidebar-panel-active">
+          <div class="post-toc">
+
+            
+              
+            
+
+            
+              <div class="post-toc-content"><ol class="nav"><li class="nav-item nav-level-2"><a class="nav-link" href="#扒开-12-道异常题三处评分失真是怎么来的"><span class="nav-number">1.</span> <span class="nav-text">扒开 12 道异常题：三处评分失真是怎么来的</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#最小可运行示例三态判定引用解耦与命题级归因"><span class="nav-number">2.</span> <span class="nav-text">最小可运行示例：三态判定、引用解耦与命题级归因</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#踩过的三个坑"><span class="nav-number">3.</span> <span class="nav-text">踩过的三个坑</span></a><ol class="nav-child"><li class="nav-item nav-level-3"><a class="nav-link" href="#坑一只盯汇总表不读原始日志把评分器-Bug-当成模型退化"><span class="nav-number">3.1.</span> <span class="nav-text">坑一：只盯汇总表不读原始日志，把评分器 Bug 当成模型退化</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#坑二Prompt-里同时提两套引用格式线上前端和评测一起遭殃"><span class="nav-number">3.2.</span> <span class="nav-text">坑二：Prompt 里同时提两套引用格式，线上前端和评测一起遭殃</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#坑三把-100-忠实度当成终点没给裁判做反例校准和退路"><span class="nav-number">3.3.</span> <span class="nav-text">坑三：把 100% 忠实度当成终点，没给裁判做反例校准和退路</span></a></li></ol></li><li class="nav-item nav-level-2"><a class="nav-link" href="#小结"><span class="nav-number">4.</span> <span class="nav-text">小结</span></a></li></ol></div>
+            
+
+          </div>
+        </section>
+      <!--/noindex-->
+      
+
+      
+
+    </div>
+  </aside>
+
+
+        
+      </div>
+    </main>
+
+    <footer id="footer" class="footer">
+      <div class="footer-inner">
+        <div class="copyright">&copy; <span itemprop="copyrightYear">2025</span>
+  <span class="with-love">
+    <i class="fa fa-heart"></i>
+  </span>
+  <span class="author" itemprop="copyrightHolder">ycblue</span>
+
+  
+</div>
+
+
+  <div class="powered-by">由 <a class="theme-link" target="_blank" href="https://hexo.io">Hexo</a> 强力驱动</div>
+
+
+
+  <span class="post-meta-divider">|</span>
+
+
+
+  <div class="theme-info">主题 &mdash; <a class="theme-link" target="_blank" href="https://github.com/iissnan/hexo-theme-next">NexT.Mist</a> v5.1.4</div>
+
+
+
+
+        
+
+
+
+
+
+
+
+        
+      </div>
+    </footer>
+
+    
+      <div class="back-to-top">
+        <i class="fa fa-arrow-up"></i>
+        
+      </div>
+    
+
+    
+
+  </div>
+
+  
+
+<script type="text/javascript">
+  if (Object.prototype.toString.call(window.Promise) !== '[object Function]') {
+    window.Promise = null;
+  }
+</script>
+
+
+
+
+
+
+
+
+
+  
+
+
+  
+
+
+
+
+
+
+
+
+
+
+
+  
+  
+    <script type="text/javascript" src="/lib/jquery/index.js?v=2.1.3"></script>
+  
+
+  
+  
+    <script type="text/javascript" src="/lib/fastclick/lib/fastclick.min.js?v=1.0.6"></script>
+  
+
+  
+  
+    <script type="text/javascript" src="/lib/jquery_lazyload/jquery.lazyload.js?v=1.9.7"></script>
+  
+
+  
+  
+    <script type="text/javascript" src="/lib/velocity/velocity.min.js?v=1.2.1"></script>
+  
+
+  
+  
+    <script type="text/javascript" src="/lib/velocity/velocity.ui.min.js?v=1.2.1"></script>
+  
+
+  
+  
+    <script type="text/javascript" src="/lib/fancybox/source/jquery.fancybox.pack.js?v=2.1.5"></script>
+  
+
+  
+  
+    <script type="text/javascript" src="/lib/canvas-nest/canvas-nest.min.js"></script>
+  
+
+
+  
+
+
+  <script type="text/javascript" src="/js/src/utils.js?v=5.1.4"></script>
+
+  <script type="text/javascript" src="/js/src/motion.js?v=5.1.4"></script>
+
+
+
+  
+  
+
+  
+  <script type="text/javascript" src="/js/src/scrollspy.js?v=5.1.4"></script>
+<script type="text/javascript" src="/js/src/post-details.js?v=5.1.4"></script>
+
+
+
+  
+
+
+  <script type="text/javascript" src="/js/src/bootstrap.js?v=5.1.4"></script>
+
+
+
+  
+
+
+  
+
+
+
+
+	
+
+
+
+
+
+  
+
+
+
+
+
+  
+
+
+
+
+
+
+
+
+
+
+
+
+  
+
+  <script type="text/javascript">
+    // Popup Window;
+    var isfetched = false;
+    var isXml = true;
+    // Search DB path;
+    var search_path = "search.xml";
+    if (search_path.length === 0) {
+      search_path = "search.xml";
+    } else if (/json$/i.test(search_path)) {
+      isXml = false;
+    }
+    var path = "/" + search_path;
+    // monitor main search box;
+
+    var onPopupClose = function (e) {
+      $('.popup').hide();
+      $('#local-search-input').val('');
+      $('.search-result-list').remove();
+      $('#no-result').remove();
+      $(".local-search-pop-overlay").remove();
+      $('body').css('overflow', '');
+    }
+
+    function proceedsearch() {
+      $("body")
+        .append('<div class="search-popup-overlay local-search-pop-overlay"></div>')
+        .css('overflow', 'hidden');
+      $('.search-popup-overlay').click(onPopupClose);
+      $('.popup').toggle();
+      var $localSearchInput = $('#local-search-input');
+      $localSearchInput.attr("autocapitalize", "none");
+      $localSearchInput.attr("autocorrect", "off");
+      $localSearchInput.focus();
+    }
+
+    // search function;
+    var searchFunc = function(path, search_id, content_id) {
+      'use strict';
+
+      // start loading animation
+      $("body")
+        .append('<div class="search-popup-overlay local-search-pop-overlay">' +
+          '<div id="search-loading-icon">' +
+          '<i class="fa fa-spinner fa-pulse fa-5x fa-fw"></i>' +
+          '</div>' +
+          '</div>')
+        .css('overflow', 'hidden');
+      $("#search-loading-icon").css('margin', '20% auto 0 auto').css('text-align', 'center');
+
+      $.ajax({
+        url: path,
+        dataType: isXml ? "xml" : "json",
+        async: true,
+        success: function(res) {
+          // get the contents from search data
+          isfetched = true;
+          $('.popup').detach().appendTo('.header-inner');
+          var datas = isXml ? $("entry", res).map(function() {
+            return {
+              title: $("title", this).text(),
+              content: $("content",this).text(),
+              url: $("url" , this).text()
+            };
+          }).get() : res;
+          var input = document.getElementById(search_id);
+          var resultContent = document.getElementById(content_id);
+          var inputEventFunction = function() {
+            var searchText = input.value.trim().toLowerCase();
+            var keywords = searchText.split(/[\s\-]+/);
+            if (keywords.length > 1) {
+              keywords.push(searchText);
+            }
+            var resultItems = [];
+            if (searchText.length > 0) {
+              // perform local searching
+              datas.forEach(function(data) {
+                var isMatch = false;
+                var hitCount = 0;
+                var searchTextCount = 0;
+                var title = data.title.trim();
+                var titleInLowerCase = title.toLowerCase();
+                var content = data.content.trim().replace(/<[^>]+>/g,"");
+                var contentInLowerCase = content.toLowerCase();
+                var articleUrl = decodeURIComponent(data.url);
+                var indexOfTitle = [];
+                var indexOfContent = [];
+                // only match articles with not empty titles
+                if(title != '') {
+                  keywords.forEach(function(keyword) {
+                    function getIndexByWord(word, text, caseSensitive) {
+                      var wordLen = word.length;
+                      if (wordLen === 0) {
+                        return [];
+                      }
+                      var startPosition = 0, position = [], index = [];
+                      if (!caseSensitive) {
+                        text = text.toLowerCase();
+                        word = word.toLowerCase();
+                      }
+                      while ((position = text.indexOf(word, startPosition)) > -1) {
+                        index.push({position: position, word: word});
+                        startPosition = position + wordLen;
+                      }
+                      return index;
+                    }
+
+                    indexOfTitle = indexOfTitle.concat(getIndexByWord(keyword, titleInLowerCase, false));
+                    indexOfContent = indexOfContent.concat(getIndexByWord(keyword, contentInLowerCase, false));
+                  });
+                  if (indexOfTitle.length > 0 || indexOfContent.length > 0) {
+                    isMatch = true;
+                    hitCount = indexOfTitle.length + indexOfContent.length;
+                  }
+                }
+
+                // show search results
+
+                if (isMatch) {
+                  // sort index by position of keyword
+
+                  [indexOfTitle, indexOfContent].forEach(function (index) {
+                    index.sort(function (itemLeft, itemRight) {
+                      if (itemRight.position !== itemLeft.position) {
+                        return itemRight.position - itemLeft.position;
+                      } else {
+                        return itemLeft.word.length - itemRight.word.length;
+                      }
+                    });
+                  });
+
+                  // merge hits into slices
+
+                  function mergeIntoSlice(text, start, end, index) {
+                    var item = index[index.length - 1];
+                    var position = item.position;
+                    var word = item.word;
+                    var hits = [];
+                    var searchTextCountInSlice = 0;
+                    while (position + word.length <= end && index.length != 0) {
+                      if (word === searchText) {
+                        searchTextCountInSlice++;
+                      }
+                      hits.push({position: position, length: word.length});
+                      var wordEnd = position + word.length;
+
+                      // move to next position of hit
+
+                      index.pop();
+                      while (index.length != 0) {
+                        item = index[index.length - 1];
+                        position = item.position;
+                        word = item.word;
+                        if (wordEnd > position) {
+                          index.pop();
+                        } else {
+                          break;
+                        }
+                      }
+                    }
+                    searchTextCount += searchTextCountInSlice;
+                    return {
+                      hits: hits,
+                      start: start,
+                      end: end,
+                      searchTextCount: searchTextCountInSlice
+                    };
+                  }
+
+                  var slicesOfTitle = [];
+                  if (indexOfTitle.length != 0) {
+                    slicesOfTitle.push(mergeIntoSlice(title, 0, title.length, indexOfTitle));
+                  }
+
+                  var slicesOfContent = [];
+                  while (indexOfContent.length != 0) {
+                    var item = indexOfContent[indexOfContent.length - 1];
+                    var position = item.position;
+                    var word = item.word;
+                    // cut out 100 characters
+                    var start = position - 20;
+                    var end = position + 80;
+                    if(start < 0){
+                      start = 0;
+                    }
+                    if (end < position + word.length) {
+                      end = position + word.length;
+                    }
+                    if(end > content.length){
+                      end = content.length;
+                    }
+                    slicesOfContent.push(mergeIntoSlice(content, start, end, indexOfContent));
+                  }
+
+                  // sort slices in content by search text's count and hits' count
+
+                  slicesOfContent.sort(function (sliceLeft, sliceRight) {
+                    if (sliceLeft.searchTextCount !== sliceRight.searchTextCount) {
+                      return sliceRight.searchTextCount - sliceLeft.searchTextCount;
+                    } else if (sliceLeft.hits.length !== sliceRight.hits.length) {
+                      return sliceRight.hits.length - sliceLeft.hits.length;
+                    } else {
+                      return sliceLeft.start - sliceRight.start;
+                    }
+                  });
+
+                  // select top N slices in content
+
+                  var upperBound = parseInt('1');
+                  if (upperBound >= 0) {
+                    slicesOfContent = slicesOfContent.slice(0, upperBound);
+                  }
+
+                  // highlight title and content
+
+                  function highlightKeyword(text, slice) {
+                    var result = '';
+                    var prevEnd = slice.start;
+                    slice.hits.forEach(function (hit) {
+                      result += text.substring(prevEnd, hit.position);
+                      var end = hit.position + hit.length;
+                      result += '<b class="search-keyword">' + text.substring(hit.position, end) + '</b>';
+                      prevEnd = end;
+                    });
+                    result += text.substring(prevEnd, slice.end);
+                    return result;
+                  }
+
+                  var resultItem = '';
+
+                  if (slicesOfTitle.length != 0) {
+                    resultItem += "<li><a href='" + articleUrl + "' class='search-result-title'>" + highlightKeyword(title, slicesOfTitle[0]) + "</a>";
+                  } else {
+                    resultItem += "<li><a href='" + articleUrl + "' class='search-result-title'>" + title + "</a>";
+                  }
+
+                  slicesOfContent.forEach(function (slice) {
+                    resultItem += "<a href='" + articleUrl + "'>" +
+                      "<p class=\"search-result\">" + highlightKeyword(content, slice) +
+                      "...</p>" + "</a>";
+                  });
+
+                  resultItem += "</li>";
+                  resultItems.push({
+                    item: resultItem,
+                    searchTextCount: searchTextCount,
+                    hitCount: hitCount,
+                    id: resultItems.length
+                  });
+                }
+              })
+            };
+            if (keywords.length === 1 && keywords[0] === "") {
+              resultContent.innerHTML = '<div id="no-result"><i class="fa fa-search fa-5x" /></div>'
+            } else if (resultItems.length === 0) {
+              resultContent.innerHTML = '<div id="no-result"><i class="fa fa-frown-o fa-5x" /></div>'
+            } else {
+              resultItems.sort(function (resultLeft, resultRight) {
+                if (resultLeft.searchTextCount !== resultRight.searchTextCount) {
+                  return resultRight.searchTextCount - resultLeft.searchTextCount;
+                } else if (resultLeft.hitCount !== resultRight.hitCount) {
+                  return resultRight.hitCount - resultLeft.hitCount;
+                } else {
+                  return resultRight.id - resultLeft.id;
+                }
+              });
+              var searchResultList = '<ul class=\"search-result-list\">';
+              resultItems.forEach(function (result) {
+                searchResultList += result.item;
+              })
+              searchResultList += "</ul>";
+              resultContent.innerHTML = searchResultList;
+            }
+          }
+
+          if ('auto' === 'auto') {
+            input.addEventListener('input', inputEventFunction);
+          } else {
+            $('.search-icon').click(inputEventFunction);
+            input.addEventListener('keypress', function (event) {
+              if (event.keyCode === 13) {
+                inputEventFunction();
+              }
+            });
+          }
+
+          // remove loading animation
+          $(".local-search-pop-overlay").remove();
+          $('body').css('overflow', '');
+
+          proceedsearch();
+        }
+      });
+    }
+
+    // handle and trigger popup window;
+    $('.popup-trigger').click(function(e) {
+      e.stopPropagation();
+      if (isfetched === false) {
+        searchFunc(path, 'local-search-input', 'local-search-result');
+      } else {
+        proceedsearch();
+      };
+    });
+
+    $('.popup-btn-close').click(onPopupClose);
+    $('.popup').click(function(e){
+      e.stopPropagation();
+    });
+    $(document).on('keyup', function (event) {
+      var shouldDismissSearchPopup = event.which === 27 &&
+        $('.search-popup').is(':visible');
+      if (shouldDismissSearchPopup) {
+        onPopupClose();
+      }
+    });
+  </script>
+
+
+
+
+
+  
+
+  
+
+  
+
+  
+  
+
+  
+
+  
+
+  
+
+</body>
+</html>
