@@ -1,5 +1,16 @@
 [
   {
+    "title": "多 Agent 蜂群并行写代码，为什么加聊天室不如改组织：工作区、显式所有权与停止投票",
+    "date": "2026-12-26",
+    "url": "/2026/12/26/agent-swarm-workspace-ownership-stopping-rules/",
+    "tags": [
+      "Agent",
+      "Multi-Agent",
+      "Agent Swarm"
+    ],
+    "file": "2026-12-26-agent-swarm-workspace-ownership-stopping-rules.md"
+  },
+  {
     "title": "用 WebMCP 把前端页面变成 Agent 工具，为什么调通 registerTool 后照样翻车：全量态形状、信任边界与跨页残留",
     "date": "2026-12-25",
     "url": "/2026/12/25/webmcp-browser-tools-state-sync-trust-boundaries/",
